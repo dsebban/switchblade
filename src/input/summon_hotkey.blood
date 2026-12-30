@@ -55,6 +55,7 @@ priv fn summon_chord_valid(mac_keycode: u32, mods_raw: u32) -> bool {
 /// Portable keycap label (no space before `Space`, e.g. `⌘Space`, `⌃Space`, `⌘⇧Space`, `F13`).
 priv fn summon_hotkey_raw_label(hk: SummonHotkey) -> str {
     let (kc, mods) = summon_hotkey_chord(hk)
+    if hk == double_shift_hotkey() { return DOUBLE_SHIFT_LABEL }
     if hotkey_special_by_mac(kc) is .Some(sp) {
         return format_hotkey_key_label(mods, sp.label)
     }
@@ -114,6 +115,7 @@ priv fn summon_hotkey_boot_label(platform: Platform, hk: SummonHotkey) -> str {
 priv fn summon_keycode_slug(mac_keycode: u32) -> Option<str> {
     if mac_keycode == KEYCODE_SPACE.to_u32() { return .Some("space") }
     if mac_keycode == 76 { return .None }
+    if mac_keycode == KEYCODE_SHIFT.to_u32() { return .Some("shift") }
     match mac_keycode {
         123 => return .Some("left")
         124 => return .Some("right")
@@ -249,6 +251,7 @@ priv fn parse_summon_hotkey(raw: str, platform: Platform) -> Option<SummonHotkey
     let s = std.text.lower(std.text.trim(raw))
     if s.len() == 0 { return .None }
     if s == "auto" { return .Some(SummonHotkey.Auto) }
+    if s == DOUBLE_SHIFT_SLUG && platform.is_macos() { return .Some(double_shift_hotkey()) }
     let parts: Vec<str> = std.text.split(s, "+")
     if parts.len() == 0 { return .None }
     let mods: u32 = 0
@@ -286,6 +289,7 @@ priv fn app_apply_summon_hotkey(mut st: LauncherState, host: HostHandle, next: S
     let sp_active = if st.platform.is_macos() { host_spotlight_cmd_space_active() } else { false }
     if st.platform.is_macos() { st.panel.spotlight_owns_cmd_space = sp_active }
     let target = summon_resolve_target(st.platform, next, sp_active)
+    if double_shift_blocked(st, target) { return .Err("Allow Accessibility to use $DOUBLE_SHIFT_LABEL") }
     let (next_kc, next_mods) = summon_hotkey_chord(target)
     let prev = st.panel.active_summon_hotkey
     let prev_reg = st.panel.active_hotkey_registered
@@ -385,6 +389,7 @@ priv fn build_summon_hotkey_actions(st: LauncherState) -> Vec<RowAction> {
         out.push(act_with_divider(act_make(RowActionKind.SummonCmdSpace, cmd_title, "command.square", "")))
         out.push(act_make(RowActionKind.SummonOptSpace, "Use ⌥Space", "command.square", ""))
         out.push(act_make(RowActionKind.SummonCtrlSpace, "Use ⌃Space", "command.square", ""))
+        if st.platform.is_macos() { out.push(act_make(RowActionKind.SummonDoubleShift, "Use Double Shift", "shift", "")) }
     }
     if !(st.overrides.summon_hotkey is SummonHotkey.Auto) {
         out.push(act_with_divider(act_make_kw(RowActionKind.SummonReset, ActionSpec { title: "Reset to Default", symbol: "arrow.counterclockwise", shortcut: "⌘⌫", keywords: "reset default auto clear restore summon hotkey" })))

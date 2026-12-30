@@ -1,0 +1,19 @@
+/// Double-tap Shift as the macOS Summon Hotkey (`shift+shift`). It is stored as Shift with Shift held,
+/// a chord nothing else can record; `mac/double_shift_core.h` spots it in the keyboard event tap,
+/// because Carbon cannot register a hotkey made only of modifiers.
+namespace switchblade
+
+/// `kVK_Shift`, `SK_KEY_SHIFT` in `double_shift_core.h`.
+priv const KEYCODE_SHIFT: u64 = 56
+priv const DOUBLE_SHIFT_SLUG: str = "shift+shift"
+priv const DOUBLE_SHIFT_LABEL: str = "⇧⇧"
+
+@budget(max_heap_allocs: 0)
+priv fn double_shift_hotkey() -> SummonHotkey {
+    SummonHotkey.Custom { mac_keycode: KEYCODE_SHIFT.to_u32(), mods: MOD_SHIFT }
+}
+
+/// The event tap needs Accessibility. Refuse the switch without it, so the working hotkey stays.
+priv fn double_shift_blocked(st: LauncherState, target: SummonHotkey) -> bool {
+    target == double_shift_hotkey() && !st.panel.ax_trusted
+}

@@ -117,7 +117,10 @@ typedef enum {
     SK_PLAN_REPOST_FINISH = 4, // post them back to the system in order; capture is over
 } SkPlan;
 
+#include "double_shift_core.h"
+
 typedef struct {
+    SkDoubleShift dshift;
     bool      capturing;
     bool      armed;
     bool      cmd_tab_enabled;
@@ -343,6 +346,7 @@ static inline SkVerdict sk_on_input(SkCore *c, const SkInput *raw, bool panel_vi
         SkVerdict hv = SK_PASS;
         if (sk_hyper_input(c, &eff, secure_input, &hv, fx)) return hv;
     }
+    if (c->hot_key == SK_KEY_SHIFT) (void)sk_double_shift(&c->dshift, &eff, fx);
     switch (in->kind) {
     case SK_IN_FLAGS:
         if (c->cmd_tab_active && (in->mods & SK_MOD_CMD) == 0u) {
