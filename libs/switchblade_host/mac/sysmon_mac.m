@@ -26,6 +26,7 @@
 #include "switchblade_abi.h"
 #include "switchblade_internal.h"
 #include "switchblade_mac_util.h"
+#include "sysmon_gpu.h"
 
 #define SYSMON_MAX_CORES 64u
 // Disk and battery change slowly and cost IOKit / file-system round trips; refresh them every 5 s.
@@ -240,5 +241,6 @@ uint64_t switchblade_mac_sysmon_read(uint64_t host, uint8_t *buf, uint64_t cap) 
     sysmon_disk(&o, now);
     sysmon_battery(&o, now);
     sysmon_net(&o);
+    sysmon_put(&o, "GPU\t%d\n", sysmon_gpu_pct());
     return (uint64_t)o.len;
 }

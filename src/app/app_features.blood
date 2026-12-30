@@ -314,6 +314,7 @@ priv fn app_exec_widget_action(mut st: LauncherState, mut vs: LauncherViewState,
             match aw.kind {
                 WidgetKind.Schedule => app_enter_mode(mut st, mut vs, host, ViewMode.Schedule)
                 WidgetKind.Price => app_view_price(mut st, mut vs, host)
+                WidgetKind.System => app_enter_mode(mut st, mut vs, host, ViewMode.SystemMonitor)
                 WidgetKind.Weather => app_enter_mode(mut st, mut vs, host, ViewMode.Weather)
                 WidgetKind.Clipboard => app_enter_mode(mut st, mut vs, host, ViewMode.Clipboard)
                 WidgetKind.OpenCode => app_activate_oc_widget(mut st, mut vs, host, now_ns)

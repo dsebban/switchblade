@@ -279,6 +279,7 @@ priv fn parse_sysmon_sample(raw: str) -> Option<SysMonSample> {
                 s.swap_used = parse_u64(f[2]) ?? 0
                 mac_level = parse_u64(f[3]) ?? 1
             }
+            "GPU" => s.gpu_pct = if parse_u64(rest) is .Some(v) { .Some(std.num.min(v, 100).to_u32()) } else { .None }
             "DISK" => if f.len() >= 2 {
                 s.disk_free = parse_u64(f[0]) ?? 0
                 s.disk_total = parse_u64(f[1]) ?? 0

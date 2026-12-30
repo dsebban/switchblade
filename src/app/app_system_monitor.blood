@@ -7,7 +7,7 @@ priv const SYSMON_DUE_SLACK_NS: u64 = 8_000_000
 /// True while live sampling is wanted: the panel is shown on the System Monitor in a live session.
 @budget(max_heap_allocs: 0)
 priv fn sysmon_wants_tick(st: LauncherState) -> bool {
-    st.visible && (st.mode is ViewMode.SystemMonitor) && st.is_live()
+    st.visible && (st.mode is ViewMode.SystemMonitor || system_widget_visible(st)) && st.is_live()
 }
 
 /// True when the next 1 s sample is due (or has never been taken).
@@ -43,6 +43,7 @@ priv fn app_sysmon_refresh(mut st: LauncherState, host: HostHandle, now_ns: u64)
 priv fn app_sysmon_tick(mut st: LauncherState, host: HostHandle, now_ns: u64) needs { System } {
     if sysmon_wants_tick(st) && sysmon_due(st.live.sysmon.last_poll_ns, now_ns) {
         app_sysmon_refresh(mut st, host, now_ns)
+        system_widget_repaint(mut st)
     }
 }
 

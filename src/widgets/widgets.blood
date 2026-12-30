@@ -11,6 +11,7 @@ pub enum WidgetKind {
     NowPlaying,
     Price,
     Plugin,
+    System,
 }
 
 @derive(Eq, Copy)
@@ -75,12 +76,14 @@ priv fn widget_kind_slug(k: WidgetKind) -> str {
         WidgetKind.NowPlaying => "now_playing",
         WidgetKind.Price => "price",
         WidgetKind.Plugin => "plugin",
+        WidgetKind.System => "system",
     }
 }
 
 priv fn widget_kind_from_slug(s: str) -> Option<WidgetKind> {
     let low = std.text.lower(std.text.trim(s))
     if low == "price" { return .Some(WidgetKind.Price) }
+    if low == "system" { return .Some(WidgetKind.System) }
     if low == "schedule" || low == "calendar" { Option<WidgetKind>.Some(WidgetKind.Schedule) }
     else if low == "weather" { Option<WidgetKind>.Some(WidgetKind.Weather) }
     else if low == "clipboard" || low == "clip" { Option<WidgetKind>.Some(WidgetKind.Clipboard) }
@@ -100,6 +103,7 @@ priv fn widget_kind_title(k: WidgetKind) -> str {
         WidgetKind.NowPlaying => "Now Playing",
         WidgetKind.Price => "Price",
         WidgetKind.Plugin => "Plugin",
+        WidgetKind.System => "System",
     }
 }
 
@@ -113,6 +117,7 @@ priv fn widget_kind_desc(k: WidgetKind) -> str {
         WidgetKind.NowPlaying => "Current track with Play / Pause",
         WidgetKind.Price => "Type a stock or crypto symbol above to change it",
         WidgetKind.Plugin => "Live card from an installed plugin",
+        WidgetKind.System => "Live CPU, RAM and GPU use",
     }
 }
 
@@ -126,6 +131,7 @@ priv fn widget_kind_symbol(k: WidgetKind) -> str {
         WidgetKind.NowPlaying => "music.note",
         WidgetKind.Price => PRICE_ICON,
         WidgetKind.Plugin => EXT_DEFAULT_SYMBOL,
+        WidgetKind.System => "cpu",
     }
 }
 
@@ -139,6 +145,7 @@ pub fn WidgetConfig.default_config() -> WidgetConfig {
             WidgetSlot { kind: WidgetKind.Timer, enabled: true },
             WidgetSlot { kind: WidgetKind.NowPlaying, enabled: true },
             WidgetSlot { kind: WidgetKind.Price, enabled: false },
+            WidgetSlot { kind: WidgetKind.System, enabled: false },
         ],
     }
 }
@@ -458,6 +465,7 @@ priv fn build_active_root_widgets(
                 if build_now_playing_widget(live.np, now_s) is .Some(aw) { out.push(aw) }
             }
             WidgetKind.Plugin => ()
+            WidgetKind.System => out.push(system_widget(live.sysmon))
         }
     }
     out
@@ -491,6 +499,7 @@ priv fn widget_strip_primary_label(aw: ActiveWidget) -> str {
             WidgetKind.NowPlaying => "Play / Pause",
             WidgetKind.Price => "View Quote",
             WidgetKind.Plugin => "Open",
+            WidgetKind.System => "Open System Monitor",
         }
     }
 }

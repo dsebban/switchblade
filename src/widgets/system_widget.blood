@@ -1,0 +1,33 @@
+/// The System Root widget: CPU, memory and GPU use, sampled once a second by the System Monitor's
+/// sampler and only while the card is on screen. Opening it shows the System Monitor.
+namespace switchblade
+
+/// One reading as `CPU 24%`, or a dash until there is one.
+priv fn system_widget_part(name: str, pct: Option<u32>) -> str {
+    if pct is .Some(p) { "$name $p%" } else { "$name —" }
+}
+
+priv fn system_widget(m: SysMonState) -> ActiveWidget {
+    let cpu: Option<u32> = if m.cpu_hist.len() > 0 { .Some(m.cpu_x10 / 10) } else { .None }
+    let ram: Option<u32> = if m.mem_total > 0 { .Some(sysmon_pct_x10(m.mem_used, m.mem_total) / 10) } else { .None }
+    let memory = system_widget_part("RAM", ram)
+    ActiveWidget {
+        kind: WidgetKind.System,
+        symbol: "cpu",
+        title: system_widget_part("CPU", cpu),
+        detail: if m.gpu_pct is .Some { "$memory · ${system_widget_part("GPU", m.gpu_pct)}" } else { memory },
+        icon_ink: if m.pressure is MemPressure.Normal { Ink.AccentSoft } else { Ink.Warn },
+    }
+}
+
+/// True while the card is on screen, which is the only time it needs samples.
+priv fn system_widget_visible(st: LauncherState) -> bool {
+    widget_tick_visible(st) && root_widgets_shows(st.live.root_widgets, WidgetKind.System)
+}
+
+/// Put the latest sample on the card without rebuilding the strip.
+priv fn system_widget_repaint(mut st: LauncherState) {
+    for i: u64 in 0..st.live.root_widgets.len() {
+        if st.live.root_widgets[i].kind is WidgetKind.System { st.live.root_widgets[i] = system_widget(st.live.sysmon) }
+    }
+}

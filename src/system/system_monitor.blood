@@ -57,6 +57,7 @@ pub struct SysMonSample {
     pub disk_total: u64 = 0
     pub bat: BatteryInfo = BatteryInfo {}
     pub nets: Vec<NetCount> = []
+    pub gpu_pct: Option<u32> = .None
 }
 
 /// Aggregate readings and bounded chart histories. Processes owns its own list.
@@ -78,6 +79,7 @@ pub struct SysMonState {
     pub disk_free: u64 = 0
     pub disk_total: u64 = 0
     pub bat: BatteryInfo = BatteryInfo {}
+    pub gpu_pct: Option<u32> = .None
 }
 
 /// Busy share of the ticks between two readings in tenths of a percent (`0..=1000`); a counter that
@@ -175,6 +177,7 @@ pub fn SysMonState.apply(mut s: SysMonState, move cur: SysMonSample) {
     s.disk_free = cur.disk_free
     s.disk_total = cur.disk_total
     s.bat = cur.bat
+    s.gpu_pct = cur.gpu_pct
 
     // Memory is absolute, so the first reading is useful. Never bridge a missing sample.
     if !consecutive || cur.mem_total == 0 || cur.mem_total != s.prev.mem_total { s.mem_hist.clear() }
@@ -278,7 +281,7 @@ priv fn sysmon_demo_wave(n: u64, mid: f64, amp: f64, phase: f64) -> Vec<f64> {
 /// Deterministic made-up figures for `--demo` and headless proofs: a 32 GB machine, a
 /// charging battery and a steady download.
 pub fn SysMonState.demo() -> SysMonState {
-    let s = SysMonState { ready: true }
+    let s = SysMonState { ready: true, gpu_pct: .Some(18) }
     for v in sysmon_demo_wave(SYSMON_HIST_LEN, 230.0, 90.0, 0.4) { s.cpu_hist.push(std.num.clamp(v, 0.0, 1000.0).to_u32()) }
     s.cpu_x10 = 246
     s.cpu_hist[SYSMON_HIST_LEN - 1] = 246

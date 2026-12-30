@@ -1,0 +1,26 @@
+/// The System widget: its readings, config row and sampling gate.
+namespace switchblade
+
+test "System widget shows CPU, RAM and GPU and leaves out what it cannot read" {
+    let m = SysMonState {}
+    assert system_widget(m).title == "CPU —" && system_widget(m).detail == "RAM —"
+    SysMonState.apply(mut m, parse_sysmon_sample("SYSMON_V1\t1000000000\nCORE\t0\t100\nMEM\t60\t100\t0\t1\nGPU\t21\n") ?? SysMonSample {})
+    SysMonState.apply(mut m, parse_sysmon_sample("SYSMON_V1\t2000000000\nCORE\t25\t200\nMEM\t62\t100\t0\t1\nGPU\t37\n") ?? SysMonSample {})
+    let w = system_widget(m)
+    assert w.title == "CPU 25%" && w.detail == "RAM 62% · GPU 37%"
+    SysMonState.apply(mut m, parse_sysmon_sample("SYSMON_V1\t3000000000\nMEM\t62\t100\t0\t1\nGPU\t-1\n") ?? SysMonSample {})
+    assert system_widget(m).detail == "RAM 62%"
+}
+
+test "System widget is off by default, round-trips, and samples only while its card is visible" {
+    assert !WidgetConfig.default_config().is_enabled(WidgetKind.System)
+    let cfg = WidgetConfig.from_slug_list("system")
+    assert WidgetConfig.decode_tsv(WidgetConfig.encode_tsv(cfg)).is_enabled(WidgetKind.System)
+    let st = test_launcher(ViewMode.Root, false)
+    st.visible = true
+    assert !sysmon_wants_tick(st)
+    st.live.root_widgets = [system_widget(st.live.sysmon)]
+    assert sysmon_wants_tick(st)
+    st.visible = false
+    assert !sysmon_wants_tick(st)
+}

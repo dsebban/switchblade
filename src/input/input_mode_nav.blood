@@ -170,6 +170,7 @@ priv fn app_handle_mode_nav(mut st: LauncherState, mut vs: LauncherViewState, ho
                                     app_enter_mode(mut st, mut vs, host, ViewMode.Schedule)
                                 }
                             }
+                            WidgetKind.System => app_enter_mode(mut st, mut vs, host, ViewMode.SystemMonitor)
                             WidgetKind.Weather => app_enter_mode(mut st, mut vs, host, ViewMode.Weather)
                             WidgetKind.Clipboard => app_enter_mode(mut st, mut vs, host, ViewMode.Clipboard)
                             WidgetKind.OpenCode => app_activate_oc_widget(mut st, mut vs, host, now_ns)
