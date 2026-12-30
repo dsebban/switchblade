@@ -173,6 +173,7 @@ pub enum RowActionKind {
     ContactAccess,
     ContactRefresh,
     SysMonOpenProcesses, SysMonCopySummary, SysMonRefresh,
+    RpOpenLog, RpCopyId, RpStop, RpRefresh,
     PastePlainClip, SaveClipSnippet, AskAiAboutClip,
     TranslateToggleFallback, TranslateRun, TranslateCopy, TranslatePaste, TranslateSwap, TranslatePickTarget, TranslatePickSource, TranslateSetTarget, TranslateSetSource,
     UseInOpenDialog, CopyForOpenDialog,

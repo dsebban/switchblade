@@ -362,7 +362,7 @@ test "customizable Root widgets persist, reorder, adapt widths, and keep draw an
     assert std.text.contains(sp, "Switchblade Ranking") && std.text.contains(sp, "In 15m")
 
     let cfg = WidgetConfig.default_config()
-    assert cfg.slots.len() == 8 && cfg.slots[0].kind == WidgetKind.Schedule && cfg.slots[0].enabled
+    assert cfg.slots.len() == 9 && cfg.slots[0].kind == WidgetKind.Schedule && cfg.slots[0].enabled
     assert !cfg.slots[1].enabled && !cfg.slots[2].enabled && !cfg.slots[3].enabled
     let _ = WidgetConfig.toggle(mut cfg, 2)
     let moved = WidgetConfig.move_slot(mut cfg, 2, true)
@@ -392,7 +392,7 @@ test "customizable Root widgets persist, reorder, adapt widths, and keep draw an
     assert jr.y - r0.y == 6.0 && (r0.y + r0.h) - (jr.y + jr.h) == 6.0 && (r0.x + r0.w) - (jr.x + jr.w) == 6.0
 
     let only_w = WidgetConfig.from_slug_list("weather")
-    assert only_w.slots.len() == 8 && only_w.slots[0].kind == WidgetKind.Weather && only_w.slots[0].enabled
+    assert only_w.slots.len() == 9 && only_w.slots[0].kind == WidgetKind.Weather && only_w.slots[0].enabled
     assert !only_w.slots[1].enabled && !only_w.slots[2].enabled && !only_w.slots[3].enabled
     let pair = WidgetConfig.from_slug_list(" Schedule , weather")
     assert pair.slots[0].kind == WidgetKind.Schedule && pair.slots[1].kind == WidgetKind.Weather && pair.slots[1].enabled

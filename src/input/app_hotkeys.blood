@@ -89,6 +89,7 @@ priv fn system_action_view(act: SystemAction) -> Option<ViewMode> {
         SystemAction.OpenSchedule => Option<ViewMode>.Some(ViewMode.Schedule)
         SystemAction.OpenContacts => Option<ViewMode>.Some(ViewMode.Contacts)
         SystemAction.OpenSystemMonitor => Option<ViewMode>.Some(ViewMode.SystemMonitor)
+        SystemAction.OpenRepoPrompt => .Some(ViewMode.RepoPrompt)
         SystemAction.OpenTranslator => Option<ViewMode>.Some(ViewMode.Translate)
         SystemAction.OpenGif => Option<ViewMode>.Some(ViewMode.Gif)
         SystemAction.OpenWidgets => Option<ViewMode>.Some(ViewMode.Widgets)

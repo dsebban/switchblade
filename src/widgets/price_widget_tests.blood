@@ -3,7 +3,7 @@ namespace switchblade
 
 test "Price is opt-in and the symbol survives toggling, reordering and old widget configurations" {
     let old = WidgetConfig.decode_tsv("SWITCHBLADE_WIDGETS_V1\nSLOT\tweather\t1\nSLOT\tschedule\t0\n")
-    assert old.slots.len() == 8 && old.slots[0].kind is WidgetKind.Weather && old.slots[0].enabled
+    assert old.slots.len() == 9 && old.slots[0].kind is WidgetKind.Weather && old.slots[0].enabled
     assert !old.is_enabled(WidgetKind.Price)
     let cfg = WidgetConfig.from_slug_list("weather,price:eth")
     assert cfg.price_symbol == "ETH" && cfg.is_enabled(WidgetKind.Price)
@@ -176,8 +176,8 @@ test "Follow from a Root quote selects the ticker and inspection agrees with str
             app_handle_text(mut st, mut vs, host, 'a', 6)
             assert st.query == "a"
             app_handle_key(mut st, mut vs, host, KEY_ESCAPE, 0, 7)
-            assert st.live.widgets_cfg.price_symbol == "NVDA" && widget_row_count(st) == 8
-            let y = widgets_list_viewport(8).row_y(0.0, 6)
+            assert st.live.widgets_cfg.price_symbol == "NVDA" && widget_row_count(st) == 9
+            let y = widgets_list_viewport(9).row_y(0.0, 6)
             let hit = app_hit_mode_row(st, ROW_TEXT_X, y + PAD_INNER)
             app_set_hover(mut st, mut vs, hit)
             provide { TextMeasure.Proportional } {

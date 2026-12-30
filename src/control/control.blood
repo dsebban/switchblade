@@ -56,7 +56,7 @@ priv fn ctl_mode_name(m: ViewMode) -> str {
         ViewMode.Schedule => "schedule", ViewMode.Chat => "chat", ViewMode.Widgets => "widgets", ViewMode.Contacts => "contacts", ViewMode.SystemMonitor => "monitor", ViewMode.Translate => "translate",
         ViewMode.Audio => "audio", ViewMode.Snippets => "snippets", ViewMode.Quicklinks => "quicklinks",
         ViewMode.Settings => "settings", ViewMode.AppIcon => "studio3d", ViewMode.Onboarding => "onboarding",
-        ViewMode.Plugin => "plugin",
+        ViewMode.Plugin => "plugin", ViewMode.RepoPrompt => "repoprompt",
     }
 }
 
@@ -65,7 +65,7 @@ pub fn ViewMode.parse(raw: str) -> Option<ViewMode> {
     match std.text.lower(std.text.trim(raw)) {
         "root" | "main" | "home" => .Some(ViewMode.Root), "clipboard" | "clip" => .Some(ViewMode.Clipboard),
         "gif" | "gifs" => .Some(ViewMode.Gif),
-        "speedtest" => .Some(ViewMode.Speedtest),
+        "speedtest" => .Some(ViewMode.Speedtest), "repoprompt" => .Some(ViewMode.RepoPrompt),
         "emoji" => .Some(ViewMode.Emoji), "camera" | "cam" | "mirror" => .Some(ViewMode.Camera),
         "processes" | "proc" | "procs" | "kill" => .Some(ViewMode.Processes), "weather" => .Some(ViewMode.Weather),
         "dictionary" | "dict" | "define" | "thesaurus" | "etymology" | "etym" => .Some(ViewMode.Dictionary),

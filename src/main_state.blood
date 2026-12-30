@@ -161,6 +161,7 @@ pub struct LiveWidgetsState {
     pub gif: GifState = GifState {}
     pub speed: SpeedTest = SpeedTest {}
     pub sysmon: SysMonState = SysMonState {}
+    pub rp: RpState = RpState {}
     pub translator: TranslatorState = TranslatorState {}
     pub plugin: PluginState = PluginState {}
     pub plugin_root: PluginRootState = PluginRootState {}

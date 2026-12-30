@@ -246,7 +246,7 @@ priv fn ui_emit_mode_elements(
                 let aw = st.live.root_widgets[wi]
                 let slug = widget_kind_slug(aw.kind)
                 let card_r = root_widget_card_rect(wi, wn, wide_first, root_widget_y(st.scroll_y))
-                let redact_w = redact_clip && (aw.kind is WidgetKind.Clipboard || aw.kind is WidgetKind.Schedule || aw.kind is WidgetKind.OpenCode)
+                let redact_w = redact_clip && (aw.kind is WidgetKind.Clipboard || aw.kind is WidgetKind.Schedule || aw.kind is WidgetKind.OpenCode || aw.kind is WidgetKind.RepoPrompt)
                 let wref = "widget:$wi"
                 els.push(UiElement {
                     ref_id: wref.clone(),
@@ -652,6 +652,7 @@ priv fn ui_emit_mode_elements(
                 }
             }
         }
+        ViewMode.RepoPrompt => ui_emit_rp(st, vs, crisp_vp, redact_clip, mut els)
         ViewMode.Uninstall => ui_emit_uninstall(st, vs, crisp_vp, mut els)
         ViewMode.Plugin => ui_emit_plugin(st, vs, crisp_vp, redact_clip, mut els)
         ViewMode.Speedtest => ui_emit_speedtest(st.live.speed, vs, st.overlay.actions.open, mut els)
@@ -736,7 +737,7 @@ priv fn ui_emit_mode_elements(
             let lv = widgets_list_viewport(count)
             for i: u64 in 0..count {
                 let slot = widget_display_row(st, i)
-                let rect = ui_lv_row_rect(lv, 0.0, i, ROW_PILL_W)
+                let rect = ui_lv_row_rect(lv, st.scroll_y, i, ROW_PILL_W)
                 let draft = st.query.len() > 0
                 els.push(UiElement.list_row(i, slot.title, rect, crisp_vp, i == st.selected, vs.hover_row,
                     uri_key: if draft { "widget:follow" } else { "widget:${widget_kind_slug(slot.kind)}" },

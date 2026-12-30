@@ -240,6 +240,7 @@ priv fn mode_row_count(st: LauncherState) -> u64 {
         ViewMode.Audio => audio_viewport(st.live.audio, st.query).count
         ViewMode.Bluetooth => bluetooth_viewport(st.live.bt, st.query).count
         ViewMode.Snippets => st.catalog.snippet_indices.len()
+        ViewMode.RepoPrompt => st.live.rp.filtered.len()
         ViewMode.Quicklinks => st.catalog.quicklink_indices.len()
         ViewMode.Settings => if settings_has_page(st) { 0 } else { settings_state_viewport(st).count }
         ViewMode.Timers => st.live.timers.items.len()

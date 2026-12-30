@@ -349,6 +349,7 @@ priv fn app_handle_mouse_down(mut st: LauncherState, mut vs: LauncherViewState, 
                         match aw.kind {
                             WidgetKind.Schedule => app_enter_mode(mut st, mut vs, host, ViewMode.Schedule)
                             WidgetKind.System => app_enter_mode(mut st, mut vs, host, ViewMode.SystemMonitor)
+                            WidgetKind.RepoPrompt => app_enter_mode(mut st, mut vs, host, ViewMode.RepoPrompt)
                             WidgetKind.Weather => app_enter_mode(mut st, mut vs, host, ViewMode.Weather)
                             WidgetKind.Clipboard => app_enter_mode(mut st, mut vs, host, ViewMode.Clipboard)
                             WidgetKind.OpenCode => app_activate_oc_widget(mut st, mut vs, host, now_ns)
@@ -418,6 +419,7 @@ priv fn app_handle_mouse_down(mut st: LauncherState, mut vs: LauncherViewState, 
             ViewMode.Contacts => app_contacts_handle_click(mut st, host, px, py)
             ViewMode.Plugin => app_plugin_handle_click(mut st, host, px, py, now_ns)
             ViewMode.SystemMonitor => ()
+            ViewMode.RepoPrompt => app_rp_handle_click(mut st, host, px, py, now_ns)
             ViewMode.Translate => app_tr_handle_click(mut st, host, px, py, mods, now_ns)
             ViewMode.Weather => {
                 if hit_test_weather_unit_pill(px, py) {

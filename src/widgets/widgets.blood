@@ -12,6 +12,7 @@ pub enum WidgetKind {
     Price,
     Plugin,
     System,
+    RepoPrompt,
 }
 
 @derive(Eq, Copy)
@@ -77,6 +78,7 @@ priv fn widget_kind_slug(k: WidgetKind) -> str {
         WidgetKind.Price => "price",
         WidgetKind.Plugin => "plugin",
         WidgetKind.System => "system",
+        WidgetKind.RepoPrompt => "repoprompt",
     }
 }
 
@@ -84,6 +86,7 @@ priv fn widget_kind_from_slug(s: str) -> Option<WidgetKind> {
     let low = std.text.lower(std.text.trim(s))
     if low == "price" { return .Some(WidgetKind.Price) }
     if low == "system" { return .Some(WidgetKind.System) }
+    if low == "repoprompt" { return .Some(WidgetKind.RepoPrompt) }
     if low == "schedule" || low == "calendar" { Option<WidgetKind>.Some(WidgetKind.Schedule) }
     else if low == "weather" { Option<WidgetKind>.Some(WidgetKind.Weather) }
     else if low == "clipboard" || low == "clip" { Option<WidgetKind>.Some(WidgetKind.Clipboard) }
@@ -104,6 +107,7 @@ priv fn widget_kind_title(k: WidgetKind) -> str {
         WidgetKind.Price => "Price",
         WidgetKind.Plugin => "Plugin",
         WidgetKind.System => "System",
+        WidgetKind.RepoPrompt => "RepoPrompt",
     }
 }
 
@@ -118,6 +122,7 @@ priv fn widget_kind_desc(k: WidgetKind) -> str {
         WidgetKind.Price => "Type a stock or crypto symbol above to change it",
         WidgetKind.Plugin => "Live card from an installed plugin",
         WidgetKind.System => "Live CPU, RAM and GPU use",
+        WidgetKind.RepoPrompt => "Agents and Oracle calls running in rpce-blood",
     }
 }
 
@@ -132,6 +137,7 @@ priv fn widget_kind_symbol(k: WidgetKind) -> str {
         WidgetKind.Price => PRICE_ICON,
         WidgetKind.Plugin => EXT_DEFAULT_SYMBOL,
         WidgetKind.System => "cpu",
+        WidgetKind.RepoPrompt => RP_SYMBOL,
     }
 }
 
@@ -146,6 +152,7 @@ pub fn WidgetConfig.default_config() -> WidgetConfig {
             WidgetSlot { kind: WidgetKind.NowPlaying, enabled: true },
             WidgetSlot { kind: WidgetKind.Price, enabled: false },
             WidgetSlot { kind: WidgetKind.System, enabled: false },
+            WidgetSlot { kind: WidgetKind.RepoPrompt, enabled: false },
         ],
     }
 }
@@ -466,6 +473,7 @@ priv fn build_active_root_widgets(
             }
             WidgetKind.Plugin => ()
             WidgetKind.System => out.push(system_widget(live.sysmon))
+            WidgetKind.RepoPrompt => out.push(rp_widget(live.rp, now_s))
         }
     }
     out
@@ -500,6 +508,7 @@ priv fn widget_strip_primary_label(aw: ActiveWidget) -> str {
             WidgetKind.Price => "View Quote",
             WidgetKind.Plugin => "Open",
             WidgetKind.System => "Open System Monitor",
+            WidgetKind.RepoPrompt => "Open RepoPrompt",
         }
     }
 }

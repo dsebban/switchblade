@@ -1,4 +1,4 @@
-/// Deterministic every-screen, every-interaction benchmark across all 29 ViewModes.
+/// Deterministic every-screen, every-interaction benchmark across all 30 ViewModes.
 /// Uses synthetic fixtures and an offscreen headless panel (`present_offscreen_us` is NOT onscreen display latency).
 namespace switchblade
 
@@ -66,6 +66,7 @@ priv fn bs_all_modes() -> Vec<(str, ViewMode, str)> {
         ("onboarding", .Onboarding, ""),
         ("speedtest", .Speedtest, ""),
         ("uninstall", .Uninstall, ""),
+        ("repoprompt", .RepoPrompt, ""),
     ]
 }
 
@@ -291,7 +292,7 @@ priv fn run_benchmarks_screens(as_json: bool) -> u8 needs { AppServices, ui.Wind
     if as_json {
         bench_print(std.json.encode<ScreenBenchReport>(report))
     } else {
-        bench_print("switchblade --bench-screens (29 ViewModes, synthetic fixtures, offscreen headless panel)")
+        bench_print("switchblade --bench-screens (30 ViewModes, synthetic fixtures, offscreen headless panel)")
         bench_print("  boot_demo=${boot_demo_us}us  root_40k_4q=${root_40k_type_4q_us}us  clip_500_filter=${clipboard_500_filter_us}us  wx_cold_mesh=${wx_cold}us  wx_warm_sync=${wx_warm}us")
         bench_print("  mode            enter_us  cold_us  warm_ns  filter_us  arrow_us  scroll_us  actions_us  present_us")
         for r in report.screens {

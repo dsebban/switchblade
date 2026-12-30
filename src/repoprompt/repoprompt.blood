@@ -1,0 +1,224 @@
+/// Live RepoPrompt work as `rpce-blood activity` reports it: agents and Oracle calls that are
+/// waiting, running, interrupted or recently finished, across every workspace.
+namespace switchblade
+
+/// Row state, declared in the order the report sorts it.
+@derive(Eq, Copy)
+pub enum RpRunState { Waiting, Running, Lost, Failed, Cancelled, Completed }
+
+@derive(Eq, Copy)
+pub enum RpStatus {
+    /// No report has arrived yet.
+    Loading,
+    Ready,
+    /// `rpce-blood` is not installed.
+    Missing,
+    /// It ran without producing a report, which is what a version without `activity` does.
+    Failed,
+}
+
+pub struct RpRun {
+    pub oracle: bool = false
+    pub id: str = ""
+    pub state: RpRunState = RpRunState.Running
+    pub title: str = ""
+    pub role: str = ""
+    pub model: str = ""
+    pub workspace: str = ""
+    pub question: str = ""
+    /// Turn start while active, finish time otherwise.
+    pub at_s: i64 = 0
+}
+
+pub struct RpState {
+    pub status: RpStatus = RpStatus.Loading
+    pub runs: Vec<RpRun> = []
+    pub filtered: Vec<u64> = []
+    pub last_poll_ns: u64 = 0
+    pub in_flight: bool = false
+}
+
+@derive(std.Json)
+pub struct RpWireRun {
+    pub kind: str
+    pub id: str
+    pub state: str
+    pub title: str
+    pub role: str
+    pub model: str
+    pub workspace: str
+    pub question: str
+    pub at_s: i64
+}
+
+@derive(std.Json)
+pub struct RpWire {
+    pub ok: bool
+    pub items: Vec<RpWireRun>
+}
+
+priv fn rp_run_state(raw: str) -> Option<RpRunState> {
+    match raw {
+        "waiting" => .Some(RpRunState.Waiting)
+        "running" => .Some(RpRunState.Running)
+        "lost" => .Some(RpRunState.Lost)
+        "failed" => .Some(RpRunState.Failed)
+        "cancelled" => .Some(RpRunState.Cancelled)
+        "completed" => .Some(RpRunState.Completed)
+        _ => .None
+    }
+}
+
+/// The report's rows, or `.None` when `raw` is not a report. A state this build does not know is skipped.
+priv fn rp_parse(raw: str) -> Option<Vec<RpRun>> {
+    let wire = (try std.json.decode<RpWire>(raw)).ok() ?? return .None
+    if !wire.ok { return .None }
+    let out: Vec<RpRun> = []
+    for w in wire.items {
+        let state = rp_run_state(w.state) ?? continue
+        out.push(RpRun {
+            oracle: w.kind == "oracle", id: w.id.clone(), state, title: w.title.clone(), role: w.role.clone(),
+            model: rp_short_model(w.model), workspace: w.workspace.clone(), question: w.question.clone(), at_s: w.at_s,
+        })
+    }
+    .Some(out)
+}
+
+/// A model without its provider: `claudeCode:sonnet:low` is `sonnet low`, `custom/big` is `big`.
+priv fn rp_short_model(id: str) -> str {
+    let start: u64 = 0
+    let slash = false
+    for i: u64 in 0..id.len() {
+        if id.byte(i) == '/' {
+            start = i + 1
+            slash = true
+        } else if id.byte(i) == ':' && start == 0 && !slash {
+            start = i + 1
+        }
+    }
+    if start == id.len() { return id.clone() }
+    let name = id[start..id.len()].clone()
+    std.text.replace(name, ":", " ")
+}
+
+pub fn RpRun.is_active(r: RpRun) -> bool {
+    r.state is RpRunState.Waiting | RpRunState.Running
+}
+
+pub fn RpRun.label(r: RpRun) -> str {
+    if r.title.len() > 0 { return r.title.clone() }
+    if !r.oracle { return "Agent" }
+    if r.role.len() > 0 { "Oracle ${r.role}" } else { "Oracle" }
+}
+
+/// What the row says after its title: the pending question, else what ran and where.
+pub fn RpRun.note(r: RpRun) -> str {
+    if r.question.len() > 0 { return r.question.clone() }
+    let what = if r.oracle && r.title.len() > 0 { "Oracle" } else if r.oracle { "" } else { r.role.clone() }
+    if what.len() > 0 && r.workspace.len() > 0 { "$what · ${r.workspace}" } else { "$what${r.workspace}" }
+}
+
+/// `45s`, `12m` or `2h 5m`.
+priv fn rp_duration(secs: i64) -> str {
+    let s = std.num.max(secs, 0)
+    if s < 60 { return "${s}s" }
+    if s < 3600 { return "${s / 60}m" }
+    "${s / 3600}h ${s % 3600 / 60}m"
+}
+
+pub fn RpRun.timing(r: RpRun, now_s: i64) -> str {
+    let t = rp_duration(now_s - r.at_s)
+    match r.state {
+        RpRunState.Waiting | RpRunState.Running => t
+        RpRunState.Lost => "Interrupted"
+        RpRunState.Failed => "Failed $t ago"
+        RpRunState.Cancelled => "Stopped $t ago"
+        RpRunState.Completed => "$t ago"
+    }
+}
+
+pub fn RpState.count(s: RpState, state: RpRunState) -> u64 {
+    let n: u64 = 0
+    for r in s.runs { if r.state == state { n += 1 } }
+    n
+}
+
+pub fn RpState.has_active(s: RpState) -> bool {
+    for r in s.runs { if r.is_active() { break true } } else { false }
+}
+
+pub fn RpState.selected(s: RpState, row: u64) -> Option<RpRun> {
+    if row < s.filtered.len() { .Some(s.runs[s.filtered[row]].clone()) } else { .None }
+}
+
+/// Keep rows whose text holds every word of `query`.
+pub fn RpState.filter(mut s: RpState, query: str) {
+    let terms = split_query_terms(std.text.lower(query))
+    let hits: Vec<u64> = []
+    for i: u64 in 0..s.runs.len() {
+        let r = s.runs[i]
+        let hay = std.text.lower("${r.label()} ${r.note()} ${r.model} ${r.workspace}")
+        let all = for t in terms { if !std.text.contains(hay, t) { break false } } else { true }
+        if all { hits.push(i) }
+    }
+    s.filtered = hits
+}
+
+priv fn rp_section(state: RpRunState) -> str {
+    match state {
+        RpRunState.Waiting => "Needs You"
+        RpRunState.Running => "Running"
+        RpRunState.Lost => "Interrupted"
+        RpRunState.Failed | RpRunState.Cancelled | RpRunState.Completed => "Last Hour"
+    }
+}
+
+pub fn RpState.sections(s: RpState, query: str) -> Vec<ListSection> {
+    let out: Vec<ListSection> = []
+    if std.text.trim(query).len() > 0 { return out }
+    for row: u64 in 0..s.filtered.len() {
+        let title = rp_section(s.runs[s.filtered[row]].state)
+        if out.len() == 0 || out[out.len() - 1].title != title { out.push(ListSection { start_row: row, title }) }
+    }
+    out
+}
+
+pub fn RpState.demo(now_s: i64) -> RpState {
+    let s = RpState {
+        status: RpStatus.Ready,
+        runs: [
+            RpRun { id: "demo-ask", state: RpRunState.Waiting, title: "Update the parser", role: "engineer", model: "sonnet", workspace: "acme", question: "Run the full test suite?", at_s: now_s - 95 },
+            RpRun { id: "demo-map", state: RpRunState.Running, title: "Map the sync engine", role: "explore", model: "haiku", workspace: "acme", at_s: now_s - 260 },
+            RpRun { oracle: true, id: "demo-review", state: RpRunState.Running, role: "review", model: "demo-large", workspace: "acme", at_s: now_s - 140 },
+            RpRun { oracle: true, id: "demo-plan", state: RpRunState.Completed, title: "Plan the cache", role: "plan", model: "demo-large", workspace: "website", at_s: now_s - 900 },
+        ],
+    }
+    RpState.filter(mut s, "")
+    s
+}
+
+/// The Root card: how many runs need you, else how many are running, then the one that matters most.
+priv fn rp_widget(s: RpState, now_s: i64) -> ActiveWidget {
+    let waiting = s.count(RpRunState.Waiting)
+    let running = s.count(RpRunState.Running)
+    let title = "RepoPrompt"
+    // One count only: both do not fit when three cards share the strip.
+    if waiting > 0 {
+        title = if waiting == 1 { "$title · 1 needs you" } else { "$title · $waiting need you" }
+    } else if running > 0 {
+        title = "$title · $running running"
+    }
+    let detail = match s.status {
+        RpStatus.Loading => "Checking…"
+        RpStatus.Missing => "Install rpce-blood"
+        RpStatus.Failed => "Update rpce-blood"
+        RpStatus.Ready => if s.has_active() {
+            // The report puts waiting runs first, then the longest-running.
+            "${s.runs[0].label()} · ${s.runs[0].timing(now_s)}"
+        } else { "Nothing running" }
+    }
+    ActiveWidget {
+        kind: WidgetKind.RepoPrompt, symbol: RP_SYMBOL, title, detail,
+        icon_ink: if waiting > 0 { Ink.Warn } else if running > 0 { Ink.AccentSoft } else { Ink.Quiet },
+    }
+}

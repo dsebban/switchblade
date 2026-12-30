@@ -590,6 +590,7 @@ priv fn app_sync_live_widgets(mut st: LauncherState, now_s: i64) {
             price_demo(mut st.live, now_s)
         }
         if !st.is_live() && !st.live.sysmon.ready { st.live.sysmon = SysMonState.demo() }
+        if !st.is_live() && st.live.rp.runs.len() == 0 { st.live.rp = RpState.demo(now_s) }
         let active = build_active_root_widgets(st.live, st.weather, st.clipboard, st.chat, st.catalog.cat, now_s, st.rt.tz_offset_s)
         plugin_append_active_widgets(mut active, st.live.plugin_root.plugin_widgets, st.overrides)
         active

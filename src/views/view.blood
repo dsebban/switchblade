@@ -631,6 +631,10 @@ priv fn render_launcher(
             render_speedtest_view(mut vs, st.live.speed, st.overlay.toast, full_clip)
             false
         }
+        ViewMode.RepoPrompt => {
+            render_rp_view(mut vs, st, sy, options, now_s, full_clip)
+            false
+        }
         ViewMode.SystemMonitor => {
             render_system_monitor_view(mut vs, st.live.sysmon, st.overlay.toast, full_clip)
             false
@@ -643,7 +647,7 @@ priv fn render_launcher(
             render_chat_view(mut vs, st.chat, st.query, st.input.query_w, options, st.overlay.actions, st.overlay.toast, ChatClock { t_ns, motion: !options.headless && !options.reduced_motion }, full_clip)
         }
         ViewMode.Widgets => {
-            render_widgets_view(mut vs, st, now_s, full_clip)
+            render_widgets_view(mut vs, st, sy, now_s, full_clip)
             false
         }
         ViewMode.Snippets => {

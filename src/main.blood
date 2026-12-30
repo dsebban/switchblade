@@ -208,7 +208,7 @@ priv fn app_hit_mode_row(st: LauncherState, px: f32, py: f32) -> Option<u64> {
         ViewMode.Clipboard => if st.overlay.paste_deck.open { .None } else { hit_test_clip_row(px, py, st.scroll_y, st.input.clip_indices.len()) }
         ViewMode.Schedule => hit_test_list_row(sched_viewport(st.live.schedule), px, py, st.scroll_y)
         ViewMode.Root => if st.overlay.dev_inspect.open { app_hit_dev_inspect_row(st, px, py) } else { hit_test_list_row(root_viewport(st), px, py, st.scroll_y) }
-        ViewMode.Widgets => hit_test_widget_row(px, py, widget_row_count(st))
+        ViewMode.Widgets => hit_test_widget_row(px, py, st.scroll_y, widget_row_count(st))
         ViewMode.Processes => hit_test_row(px, py, st.scroll_y, st.live.proc_indices.len())
         ViewMode.Audio => hit_test_list_row(audio_viewport(st.live.audio, st.query), px, py, st.scroll_y)
         ViewMode.Snippets => hit_test_snip_row(px, py, st.scroll_y, st.catalog.snippet_indices.len())
@@ -232,6 +232,7 @@ priv fn app_hit_mode_row(st: LauncherState, px: f32, py: f32) -> Option<u64> {
         ViewMode.CalcHistory => hit_test_calc_history_row(px, py, st.scroll_y, st.calc_history.filtered.len())
         ViewMode.Contacts => hit_test_contact_row(px, py, st.scroll_y, st.live.contacts.filtered.len())
         ViewMode.Uninstall => uninstall_hit(st.live.uninstall, px, py, st.scroll_y)
+        ViewMode.RepoPrompt => hit_test_rp_row(st.live.rp, st.query, px, py, st.scroll_y)
         ViewMode.Plugin => hit_test_plugin_row(st.live.plugin, st.scroll_y, px, py)
         ViewMode.SystemMonitor | ViewMode.Speedtest | ViewMode.Camera | ViewMode.Weather | ViewMode.Chat | ViewMode.Dictionary | ViewMode.Translate | ViewMode.Onboarding => .None
     }
@@ -627,6 +628,7 @@ priv fn app_pump_frame(host: HostHandle, mut st: LauncherState, mut vs: Launcher
     weather_suggest_tick(mut st, host, latest_t)
     weather_tick(mut st, latest_t)
     app_sysmon_tick(mut st, host, latest_t)
+    app_rp_tick(mut st, host, latest_t)
     app_update_tick(mut st, host, now_epoch_s(), latest_t)
     app_dev_session_tick(mut st, vs, host, latest_t)
     // Let AppKit commit the first frame before running live refreshes.

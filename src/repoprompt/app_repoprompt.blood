@@ -1,0 +1,152 @@
+/// Polls `rpce-blood activity` while its card or view is on screen, and runs a row's actions.
+/// Nothing runs while the panel is hidden.
+namespace switchblade
+
+priv const RP_BIN: str = "rpce-blood"
+priv const RP_TAG_ACTIVITY: str = "rpce:activity"
+priv const RP_TAG_LOG: str = "rpce:log"
+priv const RP_TAG_STOP: str = "rpce:stop"
+/// The host ends every run by then, so a poll still open is one whose result was lost.
+priv const RP_POLL_LOST_NS: u64 = 20_000_000_000
+
+@budget(max_heap_allocs: 0)
+priv fn rp_wants_tick(st: LauncherState) -> bool {
+    st.visible && st.is_live() && (st.mode is ViewMode.RepoPrompt || (widget_tick_visible(st) && root_widgets_shows(st.live.root_widgets, WidgetKind.RepoPrompt)))
+}
+
+/// Once a second while something runs, slower when idle, rarely when the command is missing.
+priv fn rp_interval_ns(s: RpState) -> u64 {
+    if s.in_flight { return RP_POLL_LOST_NS }
+    match s.status {
+        RpStatus.Missing | RpStatus.Failed => 30_000_000_000
+        RpStatus.Loading | RpStatus.Ready => if s.has_active() { 1_000_000_000 } else { 3_000_000_000 }
+    }
+}
+
+priv fn rp_wait_ms(s: RpState, now_ns: u64) -> u64 {
+    let due = s.last_poll_ns + rp_interval_ns(s)
+    if s.last_poll_ns == 0 || now_ns >= due { 40 } else { std.num.max((due - now_ns) / 1_000_000 + 1, 40) }
+}
+
+priv fn rp_run(host: HostHandle, tag: str, args: Vec<str>) -> bool needs { Extensions } {
+    let argv: Vec<str> = [RP_BIN]
+    for a in args { argv.push(a.clone()) }
+    host_ext_run_argv(host, tag, argv, script_mode_code(ScriptMode.Silent), ExtRunContext { stdin_text: "", cwd: "", selection: "", app_path: "" })
+}
+
+priv fn app_rp_poll(mut st: LauncherState, host: HostHandle, now_ns: u64) needs { Extensions } {
+    st.live.rp.last_poll_ns = now_ns
+    st.live.rp.in_flight = rp_run(host, RP_TAG_ACTIVITY, ["activity"])
+}
+
+priv fn app_rp_tick(mut st: LauncherState, host: HostHandle, now_ns: u64) needs { Extensions } {
+    if !rp_wants_tick(st) { return () }
+    let last = st.live.rp.last_poll_ns
+    if last == 0 || now_ns >= last + rp_interval_ns(st.live.rp) { app_rp_poll(mut st, host, now_ns) }
+}
+
+priv fn app_rp_enter(mut st: LauncherState, host: HostHandle, now_ns: u64) needs { Extensions, std.sys.Clock } {
+    if !st.is_live() {
+        st.live.rp = RpState.demo(now_epoch_s())
+    } else if !st.live.rp.in_flight {
+        app_rp_poll(mut st, host, now_ns)
+    }
+    RpState.filter(mut st.live.rp, st.query)
+}
+
+/// Apply one report, keeping the selection on the same run when rows move.
+priv fn app_rp_apply(mut st: LauncherState, res: ScriptRunResult, now_s: i64) {
+    st.live.rp.in_flight = false
+    // Rows must not move under an open menu: its actions apply to the selected row.
+    let in_view = st.mode is ViewMode.RepoPrompt
+    if in_view && st.overlay.actions.open { return () }
+    let keep = if in_view && st.live.rp.selected(st.selected) is .Some(r) { r.id.clone() } else { "" }
+    let parsed: Option<Vec<RpRun>> = if res.exit_code == 0 { rp_parse(res.output) } else { .None }
+    if parsed is .Some(runs) {
+        st.live.rp.runs = runs
+        st.live.rp.status = RpStatus.Ready
+    } else {
+        st.live.rp.runs = []
+        st.live.rp.status = if res.exit_code == 127 { RpStatus.Missing } else { RpStatus.Failed }
+    }
+    RpState.filter(mut st.live.rp, if in_view { st.query } else { "" })
+    if in_view {
+        let n = st.live.rp.filtered.len()
+        st.selected = if n == 0 { 0 } else { std.num.min(st.selected, n - 1) }
+        for i: u64 in 0..n {
+            if st.live.rp.runs[st.live.rp.filtered[i]].id == keep { st.selected = i; break () }
+        }
+    }
+    for i: u64 in 0..st.live.root_widgets.len() {
+        if st.live.root_widgets[i].kind is WidgetKind.RepoPrompt { st.live.root_widgets[i] = rp_widget(st.live.rp, now_s) }
+    }
+    if rp_wants_tick(st) { st.dirty = true }
+}
+
+/// Claim the result of a run this file started.
+priv fn app_rp_result(mut st: LauncherState, host: HostHandle, res: ScriptRunResult, now_ns: u64) -> bool needs { AppServices, std.sys.Clock } {
+    if res.path == RP_TAG_ACTIVITY {
+        app_rp_apply(mut st, res, now_epoch_s())
+    } else if res.path == RP_TAG_LOG {
+        let path = std.text.trim(res.output)
+        if res.exit_code == 0 && path.starts_with("/") {
+            if st.visible { st.panel.reset_to_root_on_show = true; app_hide(mut st, host) }
+            open_in_editor(path)
+        } else {
+            app_set_toast(mut st, "Couldn’t open the log", now_ns)
+        }
+    } else if res.path == RP_TAG_STOP {
+        app_set_toast(mut st, if res.exit_code == 0 { "Agent stopped" } else { "Couldn’t stop the agent" }, now_ns)
+        app_rp_poll(mut st, host, now_ns)
+    } else {
+        return false
+    }
+    true
+}
+
+priv fn build_rp_actions(s: RpState, sel: u64) -> Vec<RowAction> {
+    let out: Vec<RowAction> = []
+    if s.selected(sel) is .Some(r) {
+        out.push(act_make(RowActionKind.RpOpenLog, "Open Log", "doc.text", "↵"))
+        out.push(act_make(RowActionKind.RpCopyId, if r.oracle { "Copy Chat ID" } else { "Copy Session ID" }, "doc.on.doc", "⌘C"))
+        // rpce-blood can cancel an agent but not an Oracle call.
+        if r.is_active() && !r.oracle { out.push(act_make(RowActionKind.RpStop, "Stop Agent", "stop.circle", "")) }
+    }
+    act_push_refresh(mut out, RowActionKind.RpRefresh, "Refresh")
+    out
+}
+
+priv fn app_exec_rp_action(mut st: LauncherState, host: HostHandle, kind: RowActionKind, now_ns: u64) needs { AppServices, std.sys.Clock } {
+    if kind is RowActionKind.RpRefresh {
+        app_rp_enter(mut st, host, now_ns)
+        st.dirty = true
+        return ()
+    }
+    let r = st.live.rp.selected(st.selected) ?? return ()
+    if kind is RowActionKind.RpCopyId { return app_copy_to_clipboard(mut st, host, r.id, "Copied ID", now_ns) }
+    if !st.is_live() { return app_set_toast(mut st, "Unavailable in demo", now_ns) }
+    let started = match kind {
+        RowActionKind.RpOpenLog => rp_run(host, RP_TAG_LOG, ["activity", "log", r.id])
+        RowActionKind.RpStop => rp_run(host, RP_TAG_STOP, ["-c", "agent_run", "-j", "{\"op\":\"cancel\",\"session_id\":${jstr(r.id)}}"])
+        _ => return ()
+    }
+    if !started { app_set_toast(mut st, "Couldn’t start rpce-blood", now_ns) }
+}
+
+priv fn app_rp_handle_key(mut st: LauncherState, mut vs: LauncherViewState, host: HostHandle, key: u32, mods: KeyMods, now_ns: u64) needs { AppServices, std.sys.Clock } {
+    if mods.only_cmd() && key == 'r' {
+        app_exec_rp_action(mut st, host, RowActionKind.RpRefresh, now_ns)
+    } else if key == KEY_RETURN {
+        app_exec_rp_action(mut st, host, RowActionKind.RpOpenLog, now_ns)
+    } else {
+        app_step_list(mut st, mut vs, rp_viewport(st.live.rp, st.query), key, mods, now_ns)
+    }
+}
+
+priv fn app_rp_handle_click(mut st: LauncherState, host: HostHandle, px: f32, py: f32, now_ns: u64) needs { AppServices, std.sys.Clock } {
+    if hit_test_rp_row(st.live.rp, st.query, px, py, st.scroll_y) is .Some(row) {
+        st.selected = row
+        st.dirty = true
+        app_exec_rp_action(mut st, host, RowActionKind.RpOpenLog, now_ns)
+    }
+}
