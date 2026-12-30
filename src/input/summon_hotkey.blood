@@ -33,9 +33,11 @@ priv fn summon_hotkey_chord(hk: SummonHotkey) -> (u32, u32) {
 /// Resolve a `SummonHotkey` preference (including `Auto`) to the concrete chord to register.
 @budget(max_heap_allocs: 0)
 priv fn summon_resolve_target(platform: Platform, pref: SummonHotkey, spotlight_active: bool) -> SummonHotkey {
-    match pref {
+    // A synced macOS Double Shift means the default elsewhere.
+    let wanted = if !platform.is_macos() && pref == double_shift_hotkey() { SummonHotkey.Auto } else { pref }
+    match wanted {
         SummonHotkey.Auto => if platform.is_windows() || spotlight_active { SummonHotkey.OptSpace } else { SummonHotkey.CmdSpace }
-        _ => pref
+        _ => wanted
     }
 }
 
@@ -289,7 +291,7 @@ priv fn app_apply_summon_hotkey(mut st: LauncherState, host: HostHandle, next: S
     let sp_active = if st.platform.is_macos() { host_spotlight_cmd_space_active() } else { false }
     if st.platform.is_macos() { st.panel.spotlight_owns_cmd_space = sp_active }
     let target = summon_resolve_target(st.platform, next, sp_active)
-    if double_shift_blocked(st, target) { return .Err("Allow Accessibility to use $DOUBLE_SHIFT_LABEL") }
+    if double_shift_blocked(target) { return .Err("Allow Accessibility to use $DOUBLE_SHIFT_LABEL") }
     let (next_kc, next_mods) = summon_hotkey_chord(target)
     let prev = st.panel.active_summon_hotkey
     let prev_reg = st.panel.active_hotkey_registered
@@ -318,6 +320,7 @@ priv fn app_apply_summon_hotkey(mut st: LauncherState, host: HostHandle, next: S
     if want_cmd { st.panel.spotlight_owns_cmd_space = false }
     host_unregister_summon_hotkey(host)
     if host_register_summon_hotkey(host, next_kc.to_u64(), next_mods) {
+        st.panel.double_shift_waiting = false
         st.panel.active_summon_hotkey = target
         st.panel.active_hotkey_registered = true
         st.overrides.summon_hotkey = next
@@ -340,6 +343,7 @@ priv fn app_apply_summon_hotkey(mut st: LauncherState, host: HostHandle, next: S
 priv fn app_rollback_summon_hotkey(mut st: LauncherState, host: HostHandle, prev_pref: SummonHotkey, prev_active: SummonHotkey, prev_reg: bool, prev_sp: bool) needs { AppServices } {
     st.overrides.summon_hotkey = prev_pref
     st.panel.active_summon_hotkey = prev_active
+    st.panel.double_shift_waiting = st.platform.is_macos() && prev_pref == double_shift_hotkey() && prev_active != prev_pref
     st.panel.spotlight_owns_cmd_space = prev_sp
     if st.is_live() && !st.platform.is_linux() {
         host_unregister_summon_hotkey(host)

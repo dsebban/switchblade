@@ -84,7 +84,7 @@ pub layer AxInputSimStore(): AxInputSimControl {
 pub layer AxInputSim: Input needs { AxInputSimControl } {
     fn register_hotkey(host: HostHandle, keycode: u64, mods: u32, hotkey_id: u64) -> bool { let _ = host; let _ = keycode; let _ = mods; let _ = hotkey_id; true }
     fn unregister_hotkey(host: HostHandle, hotkey_id: u64) { let _ = host; let _ = hotkey_id }
-    fn register_summon_hotkey(host: HostHandle, keycode: u64, mods: u32) -> bool { let _ = host; let _ = keycode; let _ = mods; true }
+    fn register_summon_hotkey(host: HostHandle, keycode: u64, mods: u32) -> bool { let _ = host; let _ = mods; keycode != KEYCODE_SHIFT || AxInputSimControl.read_trusted() }
     fn unregister_summon_hotkey(host: HostHandle) { let _ = host }
     fn hotkey_recorder(host: HostHandle, enabled: bool) { let _ = host; let _ = enabled }
     fn hyperkey_read_mapping(host: HostHandle) -> str { let _ = host; "" }
@@ -151,6 +151,9 @@ test "AX watch caps wait_ms only on visible live macOS views showing or awaiting
     set.overrides.hyperkey = HyperkeyConfig { enabled: true }
     assert app_wants_ax_watch(set)
     set.overrides.hyperkey = HyperkeyConfig {}
+    set.panel.double_shift_waiting = true
+    assert app_wants_ax_watch(set)
+    set.panel.double_shift_waiting = false
     app_open_hyperkey_page(mut set)
     assert app_wants_ax_watch(set)
     set.panel.settings.page = SettingsPage.None

@@ -44,7 +44,7 @@ priv fn app_restore_spotlight_hotkey(mut st: LauncherState, host: HostHandle, no
         let opt_ok = host_register_summon_hotkey(host, KEYCODE_SPACE, MOD_ALT)
         st.panel.active_summon_hotkey = SummonHotkey.OptSpace
         st.panel.active_hotkey_registered = opt_ok
-        if opt_ok {
+        if opt_ok && !st.panel.double_shift_waiting {
             st.overrides.summon_hotkey = SummonHotkey.OptSpace
             save_override_store(st.home, st.overrides)
         }

@@ -540,6 +540,12 @@ bool switchblade_summon_keys_set_hyper(bool on, bool shift, uint32_t quick) {
     return on;
 }
 
+// A Carbon summon chord needs the tap only while the panel is hidden. These need it always; double
+// Shift has no Carbon hotkey behind it, so the tap also closes the panel.
+static bool sk_needed_while_visible(void) {
+    return atomic_load(&g_sk_cmd_tab_on) || atomic_load(&g_sk_hyper_requested) || atomic_load(&g_sk_hot_key) == SK_KEY_SHIFT;
+}
+
 void switchblade_summon_keys_on_console(bool on_console) {
     if (!on_console) {
         pthread_mutex_lock(&g_sk_mu);
@@ -552,7 +558,7 @@ void switchblade_summon_keys_on_console(bool on_console) {
     SwitchbladeDesktop *d = desktop_current();
     bool visible = d && atomic_load(&d->visible);
     atomic_store(&g_sk_visible, visible);
-    if (!visible || atomic_load(&g_sk_cmd_tab_on) || atomic_load(&g_sk_hyper_requested)) sk_install_on_main();
+    if (!visible || sk_needed_while_visible()) sk_install_on_main();
 }
 
 void switchblade_summon_keys_on_trust(bool trusted) {
@@ -566,7 +572,7 @@ void switchblade_summon_keys_on_trust(bool trusted) {
     SwitchbladeDesktop *d = desktop_current();
     bool visible = d && atomic_load(&d->visible);
     atomic_store(&g_sk_visible, visible);
-    if (!visible || atomic_load(&g_sk_cmd_tab_on) || atomic_load(&g_sk_hyper_requested)) sk_install_on_main();
+    if (!visible || sk_needed_while_visible()) sk_install_on_main();
 }
 
 void switchblade_summon_keys_on_visible(bool visible) {

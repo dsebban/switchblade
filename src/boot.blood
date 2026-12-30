@@ -12,13 +12,14 @@ priv fn register_preferred_hotkey(host: HostHandle, platform: Platform, opts: Cl
         if host_register_summon_hotkey(host, kc.to_u64(), mods) {
             return (chosen, lbl)
         }
+        let why = if chosen == double_shift_hotkey() { "needs Accessibility" } else { "taken" }
         let fb = summon_resolve_target(platform, SummonHotkey.Auto, spotlight_active)
         let (fb_kc, fb_mods) = summon_hotkey_chord(fb)
         if host_register_summon_hotkey(host, fb_kc.to_u64(), fb_mods) {
-            return (fb, "${summon_hotkey_boot_label(platform, fb)} ($lbl taken)")
+            return (fb, "${summon_hotkey_boot_label(platform, fb)} ($lbl $why)")
         }
         if fb is SummonHotkey.CmdSpace && host_register_summon_hotkey(host, KEYCODE_SPACE, MOD_ALT) {
-            return (SummonHotkey.OptSpace, "Opt+Space ($lbl taken)")
+            return (SummonHotkey.OptSpace, "Opt+Space ($lbl $why)")
         }
         if windows && host_register_summon_hotkey(host, KEYCODE_SPACE, MOD_CMD) {
             return (SummonHotkey.CmdSpace, "Ctrl+Space ($lbl taken)")
@@ -249,6 +250,7 @@ pub fn app_boot(host: HostHandle, args: Vec<str>, options: CliOptions, reuse_hos
             knobs_open,
             active_summon_hotkey,
             active_hotkey_registered: offscreen || hk_note != "Hotkey unavailable",
+            double_shift_waiting: !offscreen && platform.is_macos() && active_summon_hotkey != double_shift_hotkey() && (options.cli_hotkey == double_shift_hotkey() || (options.cli_hotkey is SummonHotkey.Auto && overrides.summon_hotkey == double_shift_hotkey())),
             spotlight_owns_cmd_space,
             app_icon_paths: host_app_icon_paths(),
         },

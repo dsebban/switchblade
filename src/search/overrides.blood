@@ -32,7 +32,8 @@ pub enum SummonHotkey {
 /// still wins. Every other platform keeps the `Auto` choice.
 @budget(max_heap_allocs: 0)
 priv fn startup_summon_pref(platform: Platform, pref: SummonHotkey) -> SummonHotkey {
-    if platform.is_windows() && pref is SummonHotkey.Auto { SummonHotkey.OptSpace } else { pref }
+    let wanted = if !platform.is_macos() && pref == double_shift_hotkey() { SummonHotkey.Auto } else { pref }
+    if platform.is_windows() && wanted is SummonHotkey.Auto { SummonHotkey.OptSpace } else { wanted }
 }
 
 /// True when startup should register `⌘Space` rather than `⌥Space`: never when `OptSpace` was

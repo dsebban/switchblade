@@ -43,8 +43,10 @@ pub layer Input.Live: Input needs { ui.WindowHost, switchblade_host.DesktopHost 
 
     fn register_summon_hotkey(host: HostHandle, keycode: u64, mods: u32) -> bool {
         if keycode == KEYCODE_SHIFT && Platform.detect().is_macos() {
+            // Without Accessibility no tap can run, so let the caller fall back to a Carbon chord.
+            if host.raw == 0 || switchblade_host.DesktopHost.ax_is_trusted() == 0 { return false }
             let _ = switchblade_host.DesktopHost.set_summon_keys(host.raw, keycode, mods.to_u64())
-            return host.raw != 0
+            return true
         }
         if ui.WindowHost.register_hotkey(host.raw, HOTKEY_TOGGLE_ID, keycode, mods.to_u64()) == 0 { return false }
         let _ = switchblade_host.DesktopHost.set_summon_keys(host.raw, keycode, mods.to_u64())

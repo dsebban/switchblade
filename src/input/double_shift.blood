@@ -14,6 +14,45 @@ priv fn double_shift_hotkey() -> SummonHotkey {
 }
 
 /// The event tap needs Accessibility. Refuse the switch without it, so the working hotkey stays.
-priv fn double_shift_blocked(st: LauncherState, target: SummonHotkey) -> bool {
-    target == double_shift_hotkey() && !st.panel.ax_trusted
+priv fn double_shift_blocked(target: SummonHotkey) -> bool needs { Input } {
+    target == double_shift_hotkey() && !host_ax_is_trusted()
+}
+
+/// Keep a summon hotkey working as Accessibility comes and goes: without it Double Shift hands over to
+/// the default chord, and it takes over again once access is back. Startup always goes through here,
+/// because the host only learns the trust value after launch.
+priv fn app_double_shift_on_ax(mut st: LauncherState, host: HostHandle, trusted: bool, now_ns: u64) needs { Input } {
+    let ds = double_shift_hotkey()
+    let (ds_kc, ds_mods) = summon_hotkey_chord(ds)
+    if trusted && st.panel.double_shift_waiting {
+        let (kc, mods) = summon_hotkey_chord(st.panel.active_summon_hotkey)
+        host_unregister_summon_hotkey(host)
+        if host_register_summon_hotkey(host, ds_kc.to_u64(), ds_mods) {
+            st.panel.double_shift_waiting = false
+            st.panel.active_summon_hotkey = ds
+            st.panel.active_hotkey_registered = true
+        } else if st.panel.active_hotkey_registered {
+            st.panel.active_hotkey_registered = host_register_summon_hotkey(host, kc.to_u64(), mods)
+        }
+    } else if !trusted && st.panel.active_hotkey_registered && st.panel.active_summon_hotkey == ds {
+        host_unregister_summon_hotkey(host)
+        let fb = summon_resolve_target(st.platform, SummonHotkey.Auto, host_spotlight_cmd_space_active())
+        let (kc, mods) = summon_hotkey_chord(fb)
+        let ok = host_register_summon_hotkey(host, kc.to_u64(), mods)
+        if !ok && fb is SummonHotkey.CmdSpace {
+            fb = SummonHotkey.OptSpace
+            ok = host_register_summon_hotkey(host, KEYCODE_SPACE, MOD_ALT)
+        }
+        st.panel.double_shift_waiting = true
+        st.panel.active_summon_hotkey = fb
+        st.panel.active_hotkey_registered = ok
+        if st.visible && ok {
+            let lbl = summon_hotkey_compact_label(st.platform, fb)
+            app_set_toast(mut st, "$DOUBLE_SHIFT_LABEL needs Accessibility — using $lbl for now", now_ns)
+        }
+    } else {
+        return ()
+    }
+    app_sync_hotkey_cmds(mut st)
+    st.dirty = true
 }

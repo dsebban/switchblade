@@ -594,7 +594,7 @@ priv fn app_wants_ax_watch(st: LauncherState) -> bool {
     if st.mode is ViewMode.Settings {
         return st.panel.settings.tab is SettingsSection.Permissions
             || st.panel.settings.page is SettingsPage.Hyperkey { .. }
-            || (st.panel.settings.tab is SettingsSection.Hotkeys && st.overrides.hyperkey.enabled)
+            || (st.panel.settings.tab is SettingsSection.Hotkeys && (st.overrides.hyperkey.enabled || st.panel.double_shift_waiting || st.panel.active_summon_hotkey == double_shift_hotkey()))
             || st.query.len() > 0
     }
     st.mode is ViewMode.MenuItems && st.live.menu_items.status is MenuItemsStatus.NeedsPermission
@@ -604,6 +604,8 @@ priv fn app_wants_ax_watch(st: LauncherState) -> bool {
 /// views dirty only on a grant/revocation edge or when closing a stale Accessibility primer.
 priv fn app_apply_ax_trust(mut st: LauncherState, host: HostHandle, trusted: bool, now_ns: u64) -> bool needs { Input } {
     if !st.is_live() || !st.platform.is_macos() { return false }
+    // Not only on a change: boot may have cached the grant after registering the fallback.
+    app_double_shift_on_ax(mut st, host, trusted, now_ns)
     let changed = trusted != st.panel.ax_trusted
     let is_win_primer = st.overlay.card is PanelCard.AxPrimer { window_mgmt: true, .. }
     let close_primer = trusted && (st.overlay.card is PanelCard.AxPrimer { .. })

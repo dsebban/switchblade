@@ -14,16 +14,67 @@ test "shift+shift parses on macOS only, saves, and reads as two Shift keycaps" {
     assert raw.contains("K\tshift+shift\n") && OverrideStore.decode_tsv(raw).summon_hotkey == ds
 }
 
-test "Use Double Shift needs Accessibility and keeps the old hotkey without it" {
-    provide { std.sys.Host, AppTest } {
-        let host = HostHandle { raw: 0 }
-        let vs = LauncherViewState.new()
-        let st = hk_launcher()
-        st.panel.ax_trusted = false
-        assert double_shift_blocked(st, double_shift_hotkey()) && !double_shift_blocked(st, SummonHotkey.CmdSpace)
-        st.panel.ax_trusted = true
-        app_exec_settings_action(mut st, mut vs, host, RowActionKind.SummonDoubleShift, 100)
-        assert st.panel.active_summon_hotkey == double_shift_hotkey() && st.overrides.summon_hotkey == double_shift_hotkey()
-        assert st.overlay.toast == "Summon hotkey set to ⇧⇧" && settings_snapshot(st).summon_hotkey == "⇧⇧"
+test "a synced Double Shift means the default hotkey on Windows and Linux" {
+    let ds = double_shift_hotkey()
+    assert summon_resolve_target(Platform.MacOS, ds, true) == ds && startup_summon_pref(Platform.MacOS, ds) == ds
+    assert summon_resolve_target(Platform.Windows, ds, false) == SummonHotkey.OptSpace
+    assert startup_summon_pref(Platform.Windows, ds) == SummonHotkey.OptSpace
+    assert startup_summon_pref(Platform.Linux, ds) == SummonHotkey.Auto
+}
+
+test "Use Double Shift reads live Accessibility and keeps the old hotkey without it" {
+    provide { std.sys.Host, AxInputSimStore, AppTest } {
+        provide { AxInputSim } {
+            let host = HostHandle { raw: 1 }
+            let vs = LauncherViewState.new()
+            let st = hk_launcher()
+            st.demo = false
+            st.headless = false
+            // The cached value still says granted after access was revoked.
+            st.panel.ax_trusted = true
+            let saved = st.overrides.summon_hotkey
+            app_exec_settings_action(mut st, mut vs, host, RowActionKind.SummonDoubleShift, 100)
+            assert st.overlay.toast == "Allow Accessibility to use ⇧⇧"
+            assert st.panel.active_summon_hotkey == SummonHotkey.OptSpace && st.panel.active_hotkey_registered
+            assert st.overrides.summon_hotkey == saved
+            // And still says denied just after access was granted.
+            st.panel.ax_trusted = false
+            AxInputSimControl.set_trusted(true)
+            assert app_apply_summon_hotkey(mut st, host, double_shift_hotkey(), false) == .Ok("Summon hotkey set to ⇧⇧")
+            assert st.panel.active_summon_hotkey == double_shift_hotkey() && settings_snapshot(st).summon_hotkey == "⇧⇧"
+        }
+    }
+}
+
+test "a saved Double Shift starts on the default hotkey, then takes over and hands back as Accessibility changes" {
+    provide { std.sys.Host, AxInputSimStore, AppTest } {
+        provide { AxInputSim } {
+            let host = HostHandle { raw: 1 }
+            let ds = double_shift_hotkey()
+            let (hk, note) = register_preferred_hotkey(host, Platform.MacOS, CliOptions {}, ds, true)
+            assert hk == SummonHotkey.OptSpace && note == "Opt+Space (shift+shift needs Accessibility)"
+
+            let st = ax_live_mac(ViewMode.Root)
+            st.overrides.summon_hotkey = ds
+            st.panel.active_summon_hotkey = hk
+            st.panel.double_shift_waiting = true
+            // Boot can cache the grant itself, so this is not a change in `ax_trusted`.
+            st.panel.ax_trusted = true
+            AxInputSimControl.set_trusted(true)
+            app_sync_ax_trust(mut st, host, 100)
+            assert st.panel.active_summon_hotkey == ds && st.panel.active_hotkey_registered && !st.panel.double_shift_waiting
+
+            AxInputSimControl.set_trusted(false)
+            app_sync_ax_trust(mut st, host, 200)
+            assert st.panel.active_summon_hotkey == SummonHotkey.CmdSpace && st.panel.active_hotkey_registered
+            assert st.panel.double_shift_waiting && st.overrides.summon_hotkey == ds
+            assert st.overlay.toast == "⇧⇧ needs Accessibility — using ⌘Space for now"
+
+            // Choosing another hotkey meanwhile ends the wait.
+            assert app_apply_summon_hotkey(mut st, host, SummonHotkey.OptSpace, false) is .Ok(_)
+            AxInputSimControl.set_trusted(true)
+            app_sync_ax_trust(mut st, host, 300)
+            assert st.panel.active_summon_hotkey == SummonHotkey.OptSpace && !st.panel.double_shift_waiting
+        }
     }
 }

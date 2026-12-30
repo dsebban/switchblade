@@ -281,6 +281,30 @@ static void check_console_switching(SwitchbladeDesktop *desktop) {
     wakes = 0;
 }
 
+static void wait_tap(bool live) {
+    for (int i = 0; i < 100 && atomic_load(live ? &g_sk_live : &g_sk_running) != live; i++)
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, false);
+    assert(atomic_load(&g_sk_live) == live && atomic_load(&g_sk_running) == live);
+}
+
+// Double Shift has no Carbon hotkey behind it, so its tap must run with the panel open too.
+static void check_double_shift_visible(SwitchbladeDesktop *desktop) {
+    atomic_store(&desktop->visible, true);
+    atomic_store(&g_sk_hot_key, SK_KEY_SHIFT);
+    refresh(true);
+    wait_tap(true);
+    assert(mask_seen & CGEventMaskBit(kCGEventFlagsChanged));
+    ax_set_on_console(false);
+    wait_tap(false);
+    ax_set_on_console(true);
+    wait_tap(true);
+    refresh(false);
+    wait_tap(false);
+    atomic_store(&g_sk_hot_key, 49);
+    installs = 0;
+    wakes = 0;
+}
+
 static void drain_main(void) {
     __block bool done = false;
     dispatch_async(dispatch_get_main_queue(), ^{ done = true; });
@@ -380,6 +404,7 @@ int main(void) {
         check_listeners(&desktop);
         check_console_switching(&desktop);
         check_hyper_quick_summon();
+        check_double_shift_visible(&desktop);
         refresh(true);
         refresh(true);
         assert(wakes == 1 && !atomic_load(&g_sk_running));

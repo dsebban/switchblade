@@ -1,5 +1,4 @@
-// Double-tap Shift through the summon core. Run:
-//   clang -std=c11 -Wall -Wextra -Werror tests/double_shift_core_test.c -o /tmp/ds && /tmp/ds
+// Double-tap Shift through the summon core. scripts/test-summon-keys.sh runs it.
 #include "../libs/switchblade_host/mac/summon_keys_core.h"
 #include <stdio.h>
 
@@ -25,7 +24,7 @@ static bool tap(uint16_t key, uint64_t gap, uint64_t hold) { return edge(key, tr
 int main(void) {
     for (int i = 0; i < 4; i++) { // every left/right pairing
         begin();
-        CHECK(!tap(i & 1 ? 56 : 60, 0, 60) && tap(i & 2 ? 56 : 60, 100, 60));
+        CHECK(!tap((uint16_t)(i & 1 ? 56 : 60), 0, 60) && tap((uint16_t)(i & 2 ? 56 : 60), 100, 60));
         CHECK((fx & SK_FX_STARTED) && c.capturing);
         CHECK(!tap(56, 50, 50)); // a third tap does not fire again
     }
@@ -46,6 +45,14 @@ int main(void) {
     send(SK_IN_FLAGS, 56, SK_MOD_SHIFT, 80, true);
     CHECK(send(SK_IN_FLAGS, 56, 0, 60, true) && !c.capturing);
     begin(); sk_arm(&c, 49, SK_MOD_CMD); tap(56, 0, 60); CHECK(!tap(56, 100, 60)); // another hotkey is set
+    begin(); tap(56, 0, 60); sk_arm(&c, SK_KEY_SHIFT, SK_MOD_SHIFT); CHECK(!tap(56, 100, 60)); // re-armed between
+    begin(); sk_set_hyper(&c, true, false, SK_QUICK_NONE); tap(56, 0, 60);     // Hyperkey pressed between
+    send(SK_IN_KEY_DOWN, SK_KEY_F18, 0, 20, false); send(SK_IN_KEY_UP, SK_KEY_F18, 0, 20, false); CHECK(!tap(56, 20, 60));
+    begin();                                                                  // a password field
+    for (int i = 0; i < 4; i++) {
+        SkInput s = { .kind = SK_IN_FLAGS, .keycode = 56, .mods = i & 1 ? 0u : SK_MOD_SHIFT, .t_ns = now += 60 * MS };
+        CHECK(sk_on_input(&c, &s, false, true, 0u, &fx) == SK_PASS && !(fx & SK_FX_DOUBLE_SHIFT) && !c.capturing);
+    }
     if (!failures) puts("double_shift_core: ok");
     return failures != 0;
 }

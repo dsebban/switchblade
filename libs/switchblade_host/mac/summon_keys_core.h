@@ -181,6 +181,7 @@ static inline void sk_arm(SkCore *c, uint16_t key, uint32_t mods) {
     c->armed = key != SK_NO_KEY && key < 128u;
     c->hot_key = c->armed ? key : SK_NO_KEY;
     c->hot_mods = mods & SK_MOD_MASK;
+    c->dshift = (SkDoubleShift){ 0 };
 }
 
 // Enables or disables opt-in Cmd+Tab / Cmd+` window switcher interception (off by default).
@@ -344,9 +345,13 @@ static inline SkVerdict sk_on_input(SkCore *c, const SkInput *raw, bool panel_vi
     const SkInput *in = &eff;
     if (c->hyper_on) {
         SkVerdict hv = SK_PASS;
-        if (sk_hyper_input(c, &eff, secure_input, &hv, fx)) return hv;
+        if (sk_hyper_input(c, &eff, secure_input, &hv, fx)) {
+            c->dshift = (SkDoubleShift){ 0 };
+            return hv;
+        }
     }
-    if (c->hot_key == SK_KEY_SHIFT) (void)sk_double_shift(&c->dshift, &eff, fx);
+    if (c->hot_key != SK_KEY_SHIFT || secure_input) c->dshift = (SkDoubleShift){ 0 };
+    else (void)sk_double_shift(&c->dshift, &eff, fx);
     switch (in->kind) {
     case SK_IN_FLAGS:
         if (c->cmd_tab_active && (in->mods & SK_MOD_CMD) == 0u) {
