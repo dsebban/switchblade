@@ -83,9 +83,13 @@ priv fn gif_trim_zeros(s: str) -> str {
     s[0..end].clone()
 }
 
-/// Quote a filter option value for ffmpeg's filtergraph parser.
+/// Escape and quote a filter option value for both layers of ffmpeg's filtergraph parser:
+/// first `\`, `:` and `'` for the option parser, then single quotes for the graph parser.
 priv fn gif_ff_quote(s: str) -> str {
-    "'${std.text.replace(s, "'", "'\\''")}'"
+    let esc = std.text.replace(s, "\\", "\\\\")
+    esc = std.text.replace(esc, ":", "\\:")
+    esc = std.text.replace(esc, "'", "\\'")
+    "'${std.text.replace(esc, "'", "'\\''")}'"
 }
 
 /// The two-pass palette filtergraph at `level`, with the caption burned in when `caption_file` is set.
@@ -95,7 +99,7 @@ priv fn gif_filter_graph(level: GifLevel, caption_file: str, caption_chars: u64,
         let border = std.num.max(2, level.width / 160)
         let font_opt = if font.len() > 0 { ":fontfile=${gif_ff_quote(font)}" } else { "" }
         let fit = std.num.max(caption_chars, 1)
-        ",drawtext=textfile=${gif_ff_quote(caption_file)}$font_opt:fontcolor=white:bordercolor=black:borderw=$border:fontsize='min(h/7,w*1.5/$fit)':x=(w-text_w)/2:y=h-text_h-h/18"
+        ",drawtext=textfile=${gif_ff_quote(caption_file)}:expansion=none$font_opt:fontcolor=white:bordercolor=black:borderw=$border:fontsize='min(h/7,w*1.5/$fit)':x=(w-text_w)/2:y=h-text_h-h/18"
     }
     "$scale$text,split[a][b];[a]palettegen=max_colors=${level.colors}:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle"
 }
@@ -138,8 +142,9 @@ pub struct GifJob {
     pub font: str = ""
     pub target: u64 = GIF_DEFAULT_MAX_BYTES
     pub level: u64 = 0
-    /// Size of the last encode, and how many encodes ran.
+    /// Size and saved pixel width of the last encode (0 when unknown), and how many encodes ran.
     pub size: u64 = 0
+    pub width: u64 = 0
     pub encodes: u64 = 0
     pub tool: GifTool = GifTool.Ffmpeg
     /// `video 2 of 3` when the post had several.
@@ -169,11 +174,12 @@ priv fn GifJob.step(mut j: GifJob, tool: GifTool, argv: Vec<str>) -> Option<GifS
 priv fn GifJob.download(mut j: GifJob, url: str) -> Option<GifStep> {
     j.stage = .Downloading
     j.input = "${j.work_dir}/source.media"
-    GifJob.step(mut j, GifTool.Curl, ["curl", "-fsSL", "--max-time", "240", "--max-filesize", "209715200", "-A", "Switchblade", "-o", j.input.clone(), url.clone()])
+    GifJob.step(mut j, GifTool.Curl, ["curl", "-fsSL", "--proto", "=https,http", "--proto-redir", "=https,http", "--max-redirs", "5", "--max-time", "240", "--max-filesize", "209715200", "-A", "Switchblade", "-o", j.input.clone(), url.clone()])
 }
 
 priv fn GifJob.encode(mut j: GifJob) -> Option<GifStep> {
     j.stage = .Encoding
+    j.width = 0
     j.encodes = j.encodes + 1
     let argv: Vec<str> = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
     if j.req.start_ms > 0 { argv.push("-ss"); argv.push(gif_seconds_arg(j.req.start_ms)) }
@@ -197,7 +203,7 @@ pub fn GifJob.begin(mut j: GifJob, req: GifRequest, work_dir: str, target: u64, 
     match req.source {
         GifSource.XPost { user, id, .. } => {
             j.stage = .Fetching
-            GifJob.step(mut j, GifTool.Curl, ["curl", "-sSL", "--max-time", "30", "-A", "Switchblade", "-o", j.post_json(), gif_fxtwitter_url(user, id)])
+            GifJob.step(mut j, GifTool.Curl, ["curl", "-sSL", "--proto", "=https", "--proto-redir", "=https", "--max-redirs", "5", "--max-time", "30", "-A", "Switchblade", "-o", j.post_json(), gif_fxtwitter_url(user, id)])
         }
         GifSource.Direct { url } => GifJob.download(mut j, url)
         GifSource.Site { url } => {
@@ -226,7 +232,12 @@ pub fn GifJob.advance(mut j: GifJob, exit_code: u32, output: str, post_json: str
             }
             FxPick.Failed { reason } => GifJob.fail(mut j, reason)
         }
-        GifStage.Downloading => GifJob.encode(mut j)
+        GifStage.Downloading => {
+            if j.tool is GifTool.YtDlp && gif_ytdlp_too_large(output) {
+                return GifJob.fail(mut j, GIF_TOO_LARGE_ERROR)
+            }
+            GifJob.encode(mut j)
+        }
         GifStage.Encoding => {
             j.size = out_size
             if out_size == 0 { return GifJob.fail(mut j, "ffmpeg didn’t write a GIF.") }
@@ -259,8 +270,10 @@ pub fn GifJob.status(j: GifJob) -> str {
 }
 
 /// `1.4 MB · 480px · 15 fps · 256 colors`, plus a warning when even the smallest setting is over target.
+/// Reports the saved GIF's actual width when known, else the ladder step's width cap.
 pub fn GifJob.summary(j: GifJob) -> str {
     let lv = gif_level(j.level)
-    let base = "${gif_size_label(j.size)} · ${lv.width}px · ${lv.fps} fps · ${lv.colors} colors"
+    let width = if j.width > 0 { j.width } else { lv.width }
+    let base = "${gif_size_label(j.size)} · ${width}px · ${lv.fps} fps · ${lv.colors} colors"
     if j.fits() { base } else { "$base · over ${gif_size_label(j.target)}, try a shorter range" }
 }

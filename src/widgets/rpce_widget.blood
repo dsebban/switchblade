@@ -1,0 +1,191 @@
+/// The rpce-blood Root widget: shows the active RepoPrompt Blood workspace, tab count, and
+/// selection count read directly from `~/.local/share/repoprompt-ce/workspaces/store.json`.
+namespace switchblade
+
+pub struct RpceWidgetState {
+    pub loaded: bool = false
+    pub workspace_name: str = ""
+    pub tab_name: str = ""
+    pub tab_count: u64 = 0
+    pub selected_count: u64 = 0
+    pub workspace_count: u64 = 0
+    pub folder_path: str = ""
+    pub last_read_s: i64 = 0
+}
+
+priv const RPCE_STORE_TTL_S: i64 = 15
+
+priv fn rpce_store_path(home: str) -> str {
+    "$home/.local/share/repoprompt-ce/workspaces/store.json"
+}
+
+priv fn rpce_count_elems(arr: std.json.Cursor) -> u64 fails { std.json.Bad } {
+    let cur = arr
+    let n: u64 = 0
+    loop {
+        if cur.next_elem()? is .Some(_) {
+            n = n + 1
+            continue
+        }
+        break
+    }
+    n
+}
+
+priv fn rpce_parse_store(raw: str) -> RpceWidgetState {
+    let bytes = std.bytes.of_str(raw)
+    let root = std.json.Cursor.new(bytes.view_of())
+    let out = RpceWidgetState { loaded: true }
+    let parsed = try {
+        let active_id = root.str_or("active_workspace_id", "")?
+        let ws_opt = root.opt_field("workspaces")?
+        if ws_opt is .Some(ws_arr) {
+            let iter = ws_arr
+            let matched = false
+            let first = RpceWidgetState { loaded: true }
+            let has_first = false
+            loop {
+                let .Some(ws) = iter.next_elem()? else { break }
+                out.workspace_count = out.workspace_count + 1
+                let id = ws.str_or("id", "")?
+                let name = ws.str_or("name", "")?
+                let active_tab_id = ws.str_or("active_tab_id", "")?
+                let folder = ""
+                if ws.opt_field("folders")? is .Some(farr) {
+                    let fiter = farr
+                    if fiter.next_elem()? is .Some(f0) {
+                        folder = f0.as_str()?
+                    }
+                }
+                let tab_count: u64 = 0
+                let tab_name = ""
+                let selected_count: u64 = 0
+                if ws.opt_field("tabs")? is .Some(tarr) {
+                    let titer = tarr
+                    let first_tab = true
+                    loop {
+                        let .Some(tab) = titer.next_elem()? else { break }
+                        tab_count = tab_count + 1
+                        let tid = tab.str_or("id", "")?
+                        let tname = tab.str_or("name", "")?
+                        let sel_n: u64 = 0
+                        if tab.opt_field("selection")? is .Some(sel) {
+                            if sel.opt_field("selected_paths")? is .Some(sp) {
+                                sel_n = rpce_count_elems(sp)?
+                            }
+                        }
+                        if first_tab || (active_tab_id.len() > 0 && tid == active_tab_id) {
+                            tab_name = tname
+                            selected_count = sel_n
+                            first_tab = false
+                        }
+                    }
+                }
+                if !has_first {
+                    first = RpceWidgetState {
+                        loaded: true,
+                        workspace_name: name.clone(),
+                        tab_name: tab_name.clone(),
+                        tab_count,
+                        selected_count,
+                        folder_path: folder.clone(),
+                    }
+                    has_first = true
+                }
+                if active_id.len() > 0 && id == active_id {
+                    out.workspace_name = name
+                    out.tab_name = tab_name
+                    out.tab_count = tab_count
+                    out.selected_count = selected_count
+                    out.folder_path = folder
+                    matched = true
+                }
+            }
+            if !matched && has_first {
+                out.workspace_name = first.workspace_name
+                out.tab_name = first.tab_name
+                out.tab_count = first.tab_count
+                out.selected_count = first.selected_count
+                out.folder_path = first.folder_path
+            }
+        }
+        true
+    } catch {
+        std.json.Bad { .. } => false
+    }
+    if !parsed { return RpceWidgetState { loaded: true } }
+    out
+}
+
+priv fn rpce_widget(state: RpceWidgetState) -> ActiveWidget {
+    if state.workspace_name.len() == 0 {
+        return ActiveWidget {
+            kind: WidgetKind.Rpce,
+            symbol: "square.stack.3d.up",
+            badge: "rpce",
+            title: "No workspace",
+            detail: "Open a workspace in rpce-blood",
+            icon_ink: Ink.Quiet,
+        }
+    }
+    let tab_word = if state.tab_count == 1 { "tab" } else { "tabs" }
+    let detail = "${state.tab_count} $tab_word · ${state.selected_count} selected"
+    let trail = if state.workspace_count > 1 { "${state.workspace_count} ws" } else { state.tab_name.clone() }
+    ActiveWidget {
+        kind: WidgetKind.Rpce,
+        symbol: "square.stack.3d.up",
+        badge: "rpce",
+        title: state.workspace_name.clone(),
+        detail,
+        trail,
+        icon_ink: Ink.AccentSoft,
+    }
+}
+
+priv fn rpce_demo_state() -> RpceWidgetState {
+    RpceWidgetState {
+        loaded: true,
+        workspace_name: "switchblade",
+        tab_name: "Main",
+        tab_count: 2,
+        selected_count: 4,
+        workspace_count: 1,
+        folder_path: "/Users/demo/dev/switchblade",
+    }
+}
+
+priv fn rpce_widget_refresh(mut st: LauncherState, now_s: i64, force: bool) needs { std.sys.Fs } {
+    if !st.is_live() {
+        if !st.live.rpce.loaded { st.live.rpce = rpce_demo_state() }
+        return ()
+    }
+    if !force && st.live.rpce.loaded && !widget_due(st.live.rpce.last_read_s, now_s, RPCE_STORE_TTL_S) {
+        return ()
+    }
+    let path = rpce_store_path(st.home)
+    let raw = std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { .. } => {
+            st.live.rpce = RpceWidgetState { loaded: true, last_read_s: now_s }
+            return ()
+        }
+        std.Malformed { .. } => {
+            st.live.rpce = RpceWidgetState { loaded: true, last_read_s: now_s }
+            return ()
+        }
+    }
+    let next = rpce_parse_store(raw)
+    next.last_read_s = now_s
+    st.live.rpce = next
+}
+
+priv fn app_activate_rpce_widget(mut st: LauncherState, now_ns: u64) needs { AppServices, std.sys.Fs, std.sys.Clock } {
+    let now_s = now_epoch_s()
+    rpce_widget_refresh(mut st, now_s, true)
+    app_sync_live_widgets(mut st, now_s)
+    let msg = if st.live.rpce.workspace_name.len() > 0 {
+        "rpce-blood · ${st.live.rpce.workspace_name} (${st.live.rpce.selected_count} selected)"
+    } else {
+        "rpce-blood · no active workspace"
+    }
+    app_set_toast(mut st, msg, now_ns)
+}

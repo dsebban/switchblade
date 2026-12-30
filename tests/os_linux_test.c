@@ -225,7 +225,7 @@ static void test_wayland_secret(const char *root) {
     CHECK(switchblade_mac_clipboard_set_secret((const uint8_t *)"top-secret!", 11) == 1u);
     CHECK(wait_for_file(logp, 1000));
     read_file_str(logp, out, sizeof(out));
-    CHECK(strcmp(out, "ARGS:--sensitive\nDATA:top-secret!") == 0);
+    CHECK(strcmp(out, "ARGS:--sensitive --type text/plain;charset=utf-8\nDATA:top-secret!") == 0);
     unlink(logp);
     printf("PASS test_wayland_secret\n");
 }
@@ -707,6 +707,8 @@ int main(int argc, char **argv) {
     test_color_picker(root);
     test_spawn_env_terminal_and_url(root);
     test_wayland_no_data_control_guard(root);
+    test_clip_oversize_and_x11_string(root);
+    test_tz_offset_refreshes();
     (void)sb_upd_rm_rf_nofollow(root, 0);
     printf("ALL PASS\n");
     return 0;

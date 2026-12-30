@@ -439,3 +439,56 @@ test "Windows UpdateEnv parsing, work root, eligibility gating, and windows-x64 
     assert update_is_verification_failure("Authenticode signature has unexpected publisher")
     assert update_is_verification_failure("staged executable failed SHA-256 or PE verification")
 }
+
+test "UpdateStatus.pill_label keeps the installed version visible across every state" {
+    assert UpdateStatus.Off.pill_label("0.1.8") == "v0.1.8 · Local"
+    assert UpdateStatus.Idle.pill_label("0.1.8") == "v0.1.8 · Check"
+    assert UpdateStatus.Checking.pill_label("0.1.8") == "v0.1.8 · Checking…"
+    assert UpdateStatus.UpToDate.pill_label("0.1.8") == "v0.1.8 · Up to date"
+    assert (UpdateStatus.Available { version: "0.1.9" }).pill_label("0.1.8") == "v0.1.8 · Install 0.1.9"
+    assert (UpdateStatus.Downloading { version: "0.1.9" }).pill_label("0.1.8") == "v0.1.8 · Downloading…"
+    assert (UpdateStatus.Ready { version: "0.1.9" }).pill_label("0.1.8") == "v0.1.8 · Install 0.1.9"
+    assert (UpdateStatus.Installing { version: "0.1.9" }).pill_label("0.1.8") == "v0.1.8 · Installing…"
+    assert (UpdateStatus.Failed { message: "offline" }).pill_label("0.1.8") == "v0.1.8 · Retry"
+
+    assert UpdateStatus.Off.pill_label("") == "Local"
+    assert UpdateStatus.UpToDate.pill_label("") == "Up to date"
+    assert (UpdateStatus.Available { version: "0.1.9" }).pill_label("") == "Install 0.1.9"
+}
+
+priv layer UpdaterOfflineCheckTest: Updater {
+    fn env() -> UpdateEnv { UpdateEnv {} }
+    fn dispatch(host: HostHandle, act: UpdateAction) -> bool { let _ = host; let _ = act; true }
+    fn remove_dir(path: str) { let _ = path }
+    fn drain(host: HostHandle) -> Vec<str> { let _ = host; ["FETCH_ERR\toffline"] }
+}
+
+test "a background update check keeps the Root selection and open Actions menu target" {
+    let host = HostHandle { raw: 0 }
+    provide { std.sys.Host, AppTest } {
+        provide { UpdaterOfflineCheckTest } {
+            let st = test_launcher(ViewMode.Root, true)
+            let vs = LauncherViewState.new()
+            st.visible = true
+            st.catalog.cat = CatalogIndex.demo()
+            st.catalog.cmds = builtin_commands()
+            st.rt.updater.enabled = true
+            app_set_query_plain(mut st, "timer")
+            app_refresh_results(mut st, mut vs, host)
+            app_handle_key(mut st, mut vs, host, KEY_DOWN, 0, 100)
+            assert st.selected == 1
+            let want_title = st.rows[1].title.clone()
+            let _ = update_begin_check(mut st.rt.updater, false, 1000)
+            app_update_drain(mut st, mut vs, host, 130)
+            assert st.selected == 1 && st.rows[st.selected].title == want_title
+
+            // With Actions open on the second row, the menu stays bound to that row.
+            app_open_actions(mut st, host)
+            assert st.overlay.actions.open
+            let _ = update_begin_check(mut st.rt.updater, false, 2000)
+            app_update_drain(mut st, mut vs, host, 230)
+            assert st.selected == 1 && st.rows[st.selected].title == want_title
+            assert st.overlay.actions.open
+        }
+    }
+}

@@ -114,7 +114,11 @@ priv fn app_start_weather(mut st: LauncherState, host: HostHandle, city: str, no
             weather_net_request_place(mut st.live.http, host, city, saved_lat, saved_lon, lbl, flags, now_s)
         } else if city.len() > 0 && weather_exact_known_place(st.suggest, city) is .Some(place) {
             let lbl = place.label()
-            weather_net_request_place(mut st.live.http, host, city, place.lat, place.lon, lbl, flags, now_s)
+            let ok = weather_net_request_place(mut st.live.http, host, city, place.lat, place.lon, lbl, flags, now_s)
+            if ok && place.tz_name.len() > 0 {
+                st.live.http.wx.tz_name = place.tz_name.clone()
+            }
+            ok
         } else {
             weather_net_request(mut st.live.http, host, city, flags, now_s, tz_s)
         }
@@ -179,13 +183,13 @@ priv fn app_refresh_widget_data(mut st: LauncherState, host: HostHandle, now_s: 
         st.live.media_attempt_s = now_s
         media_request_refresh(host, st.home, st.run_mode())
     }
-    if st.visible {
+    if st.visible && !focused_compact(st) {
         app_plugin_refresh_widgets(mut st, host, now_s, std.sys.Clock.now())
     }
 }
 
 priv fn widget_tick_visible(st: LauncherState) -> bool {
-    st.is_live() && st.visible && (root_is_empty(st) || st.mode is ViewMode.Widgets)
+    st.is_live() && st.visible && root_widgets_visible(st)
 }
 
 priv fn app_tick_widgets(mut st: LauncherState, host: HostHandle, now_s: i64) needs { AppServices, std.sys.Clock } {

@@ -2,14 +2,19 @@
 
 On macOS, search for **Import from Raycast or Alfred** in Switchblade. Choose a single export:
 
-- In Raycast, run **Export Snippets** or **Export Quicklinks** and select the resulting JSON file.
-  Use separate exports for the two lists. The encrypted `.rayconfig` backup won't work.
+- In Raycast, run **Export Snippets** or **Export Quicklinks** and select the resulting JSON file,
+  or choose a Raycast 2.x `.rayconfig` backup from **Export Settings & Data** (up to 8 MiB
+  compressed / 16 MiB decompressed). For an encrypted Raycast 2.x backup, Switchblade prompts for
+  your passphrase, decrypts it in memory without saving the passphrase or decrypted archive, and
+  lets you review before writing. Legacy encrypted Raycast 1.x `.rayconfig` backups are not
+  supported; export plain JSON from Raycast instead.
 - In Alfred, export a snippet collection and select its `.alfredsnippets` file.
 
 Review the names, keywords and previews. Switchblade shows why it will skip a row, including
 keyword conflicts and unsupported placeholders. It suggests keywords for Quicklinks that have
 none and preserves named browsers such as Safari. The importer skips app paths and links
-outside HTTP and HTTPS. You can choose an installed app in the Quicklink editor.
+outside HTTP and HTTPS. You can add local paths and app-scheme links, or choose an installed app,
+in the Quicklink editor (or via Phase D).
 A snippet with a keyword that starts or ends in whitespace is skipped so it won't expand
 before you finish typing. Alfred snippets with automatic expansion turned off import without
 a keyword. Automatic snippet expansion, if enabled, applies to eligible imported keywords too.
@@ -18,8 +23,16 @@ a keyword. Automatic snippet expansion, if enabled, applies to eligible imported
 latest batch before quitting or importing another file, open **Snippets** or **Quicklinks** and
 choose **⌘K → Undo Last Import**. An intervening edit to that file blocks undo so you keep the edit.
 
-You can also start from the ⌘K menu in either list. The rest of this guide covers manual and
-agent-assisted migration, including scripts, aliases and shortcuts.
+You can also start from the ⌘K menu in Snippets, Quicklinks, or Clipboard (for a clipboard-only
+import from a Raycast 2.x `.rayconfig`), or run `switchblade ctl import backup.rayconfig --clipboard-only --password-stdin --dry-run`
+from a terminal (drop `--dry-run` to apply). Clipboard import preserves pins, copy timestamps, text,
+links, and existing local PNG image references (with OCR text when present), deduplicates without
+removing existing pins, and warns when current retention or item/storage limits will drop older
+unpinned clips. Missing image files, non-PNG images, and copied-file entries are skipped and counted;
+source app metadata is not carried in Raycast 2.x clipboard exports, and imported PNGs reference
+their existing local files rather than being copied.
+
+The rest of this guide covers manual and agent-assisted migration, including scripts, aliases and shortcuts.
 
 ## Templates
 
@@ -47,16 +60,20 @@ keywords can expand automatically. You can still find every snippet by name.
 | Quicklinks | Quicklinks | `~/.config/switchblade/quicklinks.tsv` or `switchblade ctl quicklinks add` |
 | Script Commands | Script Commands | `~/.config/switchblade/scripts/` (flat, executable) |
 | Command aliases | Aliases | `overrides.tsv` `A` rows, or `⌘K` → **Set Alias** |
-| Command hotkeys | Global shortcuts | `overrides.tsv` `H` rows, or `⌘K` → **Configure Hotkey** |
-| Summon hotkey | Summon chord | `overrides.tsv` `K` row |
+| Command hotkeys | Global shortcuts | Settings › **Hotkeys**, `⌘K` → **Configure Hotkey**, or `overrides.tsv` `H` rows |
+| Summon hotkey | Summon chord | Settings › **Hotkeys**, `switchblade ctl config set summon_hotkey <chord>`, or `overrides.tsv` `K` row |
+| Toggle app visibility | Toggle App Visibility (macOS, off by default) | Settings › **Hotkeys**, or `switchblade ctl config set hotkey_toggle_visibility true` |
 | AI Commands | `prompt` commands in an extension pack (OpenCode) | `~/.config/switchblade/extensions/<slug>/switchblade.toml` |
-| Hyper Key | Hyperkey (macOS) | Settings › Hotkeys › **Hyperkey** |
+| Hyper Key | Hyperkey (macOS, Windows) | Settings › Hotkeys › **Hyperkey** |
 | Fallback commands | Fallback Commands | Settings › Search › **Fallback Commands** |
-| Clipboard history | Built in: `⌘⇧V` | Nothing to migrate |
+| Clipboard history | Built in: `⌘⇧V` | Import from a Raycast 2.x `.rayconfig` via Clipboard **⌘K → Import Clipboard History…** or `switchblade ctl import <file> --clipboard-only --password-stdin` (pinned/unpinned text, links, and existing local PNGs; Raycast 1.x exports do not include clipboard history) |
+| File search actions | Built in (includes **Paste File** and **Copy Name** in `⌘K` on file and folder results) | Nothing to migrate |
+| Search Screenshots | Built in (macOS; includes **Move to Trash**, `⌘⌫`) | Nothing to migrate |
 | Emoji picker | Built in: `⌘⇧E` | Nothing to migrate |
 | Calculator / conversions | Built into Root search | Nothing to migrate |
-| Window management | Built in (macOS; Linux on X11, Hyprland or sway) | Rebind its hotkeys |
-| Translate, System Monitor, Contacts, Search Menu Items, Bluetooth | Built in (the last three on macOS) | Nothing to migrate |
+| Window management | Built in (macOS, Windows; Linux on X11, Hyprland or sway) | Rebind its hotkeys |
+| Reset window position | **Reset Switchblade Window Position** | Nothing to migrate |
+| Translate, System Monitor, Contacts, Search Menu Items, Bluetooth | Built in (the last three on macOS, Windows; on Windows, Bluetooth shows paired devices and battery only, with no connect or disconnect) | Nothing to migrate |
 | Cloud Sync | Dotfiles | See [SYNC.md](SYNC.md) |
 | Store extensions | No equivalent | Rebuild as a Script Command, extension pack, or WebAssembly plugin, or keep Raycast for it |
 
@@ -263,18 +280,31 @@ the app).
 
 Conversion rules:
 
-- Only `http://` and `https://` URLs are allowed. File paths (`~/Downloads`), `raycast://`,
-  `shortcuts://`, `mailto:`, and custom app schemes are **skipped**. Suggest a three-line Script
-  Command instead.
+- `http://` and `https://` URLs, plain local file and folder paths, and safe app URL schemes are
+  all allowed when added with `switchblade ctl quicklinks add`, in `quicklinks.tsv`, or in the
+  Quicklink editor (only the file importer skips links outside HTTP and HTTPS).
+  - **Local paths:** `~`, `~/...`, and POSIX `/...` (not `//...`), plus `~\...`, `C:\...`, `C:/...`,
+    and `\\server\share` on Windows. Relative paths and `file://` URLs are rejected; rewrite a
+    `file://` URL as a plain path.
+  - **App URL schemes:** `mailto:`, `tel:`, `shortcuts://`, `raycast://`, and other custom RFC 3986
+    schemes (2 to 64 characters, non-empty body, no spaces or control characters, under 4,096
+    bytes).
+  - **Blocked schemes:** `file:`, script/code-execution and browser-internal schemes (such as
+    `javascript:`, `data:`, `vbscript:`, `applescript:`, `osascript:`, `cmd:`, `powershell:`,
+    `shell:`, `blob:`, `about:`, `jar:`, `jnlp:`, `chrome:`, `ms-*`, and `microsoft-edge*`),
+    remote-access and network-mount schemes (such as `ssh:`, `sftp:`, `ftp:`, `smb:`, `cifs:`,
+    `afp:`, `nfs:`, `dav:`, `vnc:`, `rdp:`, `telnet:`, and `ldap:`), and `switchblade:` /
+    `switchblade-runas:`. Skip those and suggest a Script Command instead.
 - Raycast's "open with" app becomes the fifth column (`--app` in `ctl`): an app name or path such as
   `Safari`, `Firefox` or `/Applications/Arc.app` (on Linux, a desktop file name). It cannot start
-  with `-`. A blank app opens the default browser.
+  with `-`. A blank app uses the default browser or app for the target.
 - A keyword is required, cannot contain spaces, and cannot start with `-` or `#`.
 - The keyword is what you type. A Raycast alias on a quicklink becomes its keyword, or an `A` row
   for `ql:<keyword>` (Phase F) when you want both.
 - Use `{query}` for Raycast's `{Query}` and anonymous `{argument}`. Keep named fields in the
-  path and query string. Switchblade percent-encodes each answer as it fills the URL.
-  If you combine them, enter the search query first, then fill in the named fields.
+  path and query string. Switchblade percent-encodes each answer for URLs and substitutes it
+  literally for local file paths. If you combine them, enter the search query first, then fill in
+  the named fields.
 - Search shortcuts you built in Raycast become ordinary quicklink rows here. Add or remove rows
   rather than looking for a separate settings screen.
 
@@ -311,10 +341,11 @@ Scanner rules, so flatten accordingly:
 | `@raycast.mode compact` | Default; toasts the first output line |
 | `@raycast.mode inline` | Same as `compact` |
 | `@raycast.mode silent` | Speaks only on failure |
-| `@raycast.mode fullOutput` | Copies all stdout to the clipboard |
-| `@raycast.argument1` | Prompts for one argument, passed as `$1` and `$SWITCHBLADE_ARG` (JSON `{"placeholder":"…"}` or plain text) |
-| `@raycast.argument2`, `argument3`, dropdowns | Ignored — flag multi-argument scripts |
-| `@raycast.icon` | Used when it is a valid SF Symbol name; emoji and `.png` paths fall back to `terminal.fill` |
+| `@raycast.mode fullOutput` | Opens a scrollable monospaced output view (copy with `⌘C` / `Ctrl+C`, close with `Esc`); does not overwrite the clipboard |
+| `@raycast.needsConfirmation true` | Arms a two-step `Press ↵ again to run …` confirmation before running (same 5-second window as destructive system commands) |
+| `@raycast.argument1`..`argument3` | Prompts for up to three `text` or masked `password` arguments (supports `placeholder`, `optional`, `percentEncoded`, or plain text), passed directly as `$1`..`$3` (`$1` also in `$SWITCHBLADE_ARG`) |
+| Dropdown arguments | Ignored |
+| `@raycast.icon` / `@switchblade.icon` (and `iconDark`) | SF Symbol name or local image file path (relative to the script, `~`, or absolute): `png`, `jpg`, `jpeg`, `webp`, `gif`, plus `ico` on macOS/Windows and `icns` on macOS. Remote URLs are rejected; emoji and `.svg` fall back to `terminal.fill` |
 
 Switchblade adds two headers of its own:
 
@@ -364,13 +395,23 @@ Raycast placeholders (`{browser-tab}`, a second argument, …) need a human. An 
 
 ### Phase F — Aliases and hotkeys
 
-There is no `ctl` verb for aliases or hotkeys, and `overrides.tsv` is read **only at boot**. The app
-also rewrites the whole file from memory on any setting toggle, pin, alias or hotkey change, so edit
-it with Switchblade quit (Phase A) or you will lose the edit. For a handful of entries, the app's own
-editors are simpler: `⌘K` → **Set Alias** and `⌘K` → **Configure Hotkey** on a Root row, with
-Settings › Search › **Aliases** and the Settings **Hotkeys** tab listing what is bound.
-On a bound item, open ⌘K and choose **Edit Alias** or **Change Hotkey**. **Delete Alias**
-and **Delete Hotkey** remove just that binding immediately, including from either Settings list.
+There is no `ctl` verb for aliases or custom per-item hotkeys, and `overrides.tsv` is read **only at
+boot** (the summon hotkey and `hotkey_toggle_visibility` can be changed live with
+`switchblade ctl config set`). The app also rewrites the whole file from memory on any setting
+toggle, pin, alias or hotkey change, so edit it with Switchblade quit (Phase A) or you will lose the
+edit. For a handful of entries, the app's own editors are simpler: `⌘K` → **Set Alias** and `⌘K` →
+**Configure Hotkey** on a Root row, with Settings › Search › **Aliases** listing aliases and
+Settings › **Hotkeys** listing bound hotkeys plus unbound **Built-in Commands** marked `Unset` below
+them. Filter the Hotkeys tab by name, then click an `Unset` row, press Return, or choose `⌘K` →
+**Configure Hotkey** to record a chord. On a bound item, open ⌘K and choose **Edit Alias** or
+**Change Hotkey**. **Delete Alias** and **Delete Hotkey** remove just that binding immediately,
+including from either Settings list.
+
+Pressing a bound view hotkey again while that view is showing hides the panel (including Search Files
+and Search Screenshots). Pressing `Esc` on a view opened directly by a hotkey (once any overlays,
+sub-pages, and query text are cleared) closes the panel, and the next summon opens Root. On macOS,
+enable **Toggle App Visibility** in Settings › **Hotkeys** (off by default; config key
+`hotkey_toggle_visibility`) to hide the frontmost app when you press its global hotkey again.
 
 In the alias popover, Return saves, Esc cancels, and ⌘⌫ removes an existing alias. Aliases appear as
 badges beside their titles in Root and in the Aliases list.
@@ -417,8 +458,11 @@ A	sig	snip:;sig
   **Hyperkey** with Shift to keep pressing them with one key.
 - Hotkeys target `app:`, `cmd:`, `snip:`, `script:` and `ext:` only. Not quicklinks, panes or files.
   A hotkey on a command of a pack switched off in Settings › Extensions stays unregistered.
-- macOS: up to 64 custom chords. On Linux, bind the chord in your compositor to
-  `switchblade` (summon), or to `switchblade ctl run "<target>"` when the target is a built-in
+- macOS: up to 64 custom chords. On Linux, the built-in Summon Hotkey uses X11 or a Wayland
+  `GlobalShortcuts` portal that assigns keys (`Alt+Space` by default); on Hyprland (whose portal
+  does not assign keys) or when the portal is unavailable, bind a
+  compositor shortcut to `switchblade --toggle` (summon), or bind custom chords to
+  `switchblade ctl run "<target>"` when the target is a built-in
   command (`cmd:clipboard`, `cmd:processes`, or its title, "Clipboard"), an extension command
   (`ext:<pack-slug>/<command-name>`), or anything a normal search ranks first — an app title, a
   script title, a snippet keyword, an alias.
@@ -496,8 +540,11 @@ Settings › **Hotkeys** keeps uninstalled apps searchable by name. **Not instal
 stay saved but unregistered until the app returns at the same path. Select a row and press
 ⌘⌫ or choose ⌘K → **Delete Hotkey** to forget it, even while filtering.
 
-**Summon chord** — `K<TAB>cmd+space` or `K<TAB>opt+space`. Omit the row for automatic selection
-(`⌘Space` when macOS Spotlight does not hold it, otherwise `⌥Space`).
+**Summon chord** — set live or offline with `switchblade ctl config set summon_hotkey <chord>`
+(`auto`, `cmd+space`, `opt+space`, `alt+space`, `ctrl+space`, `super+space`, or a custom chord such
+as `cmd+shift+space`), or write `K<TAB><chord>` in `overrides.tsv` while quit. Omit the row (or set
+`auto`) for automatic selection: `⌘Space` on macOS when Spotlight does not hold it, otherwise
+`⌥Space`, and `Alt+Space` on Windows and Linux.
 
 ### Phase G — Relaunch and verify
 
@@ -517,9 +564,11 @@ read-only sanity check that the Snippets/Quicklinks lists actually look right.
 
 For an agent that speaks MCP instead of shell, register `switchblade mcp` as a stdio server (JSON-RPC
 2.0, protocol `2024-11-05`). It exposes `switchblade_status`, `switchblade_search`,
+`switchblade_import`, `switchblade_config_list` / `_get` / `_set` / `_reset`,
 `switchblade_quicklinks_list` / `_add` / `_remove`, and `switchblade_snippets_list` / `_add` /
-`_remove`. The add tools take the same arguments as the `ctl` verbs:
-`{"name","content","keyword"?}` and `{"keyword","url","name"?,"symbol"?,"app"?}`.
+`_remove` (24 tools total; see [site/skill.md](../site/skill.md)). The add tools take the same
+arguments as the `ctl` verbs: `{"name","content","keyword"?}` and
+`{"keyword","url","name"?,"symbol"?,"app"?,"orig_keyword"?}`.
 
 ## What to report
 
@@ -540,7 +589,7 @@ Needs a human
   - <raycast item>: <what is ambiguous>
 ```
 
-Typical "needs a human" entries: Quicklinks with more than three named fields, non-HTTP Quicklinks, snippets with
+Typical "needs a human" entries: Quicklinks with more than three named fields, Quicklinks with blocked URL schemes or relative paths, snippets with
 `{uuid}` or `{clipboard offset=…}`, hotkeys on Tab, Escape or media keys, AI Commands with
 placeholders Switchblade lacks, and scripts that need an inherited secret.
 

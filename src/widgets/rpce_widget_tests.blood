@@ -1,0 +1,38 @@
+/// Tests for the built-in rpce-blood Root widget and Clipboard-first ordering.
+namespace switchblade
+
+test "rpce_parse_store reads active workspace, tab count, and selection count" {
+    let sample = "{\"version\":1,\"active_workspace_id\":\"w2\",\"workspaces\":[{\"id\":\"w1\",\"name\":\"alpha\",\"folders\":[\"/a\"],\"active_tab_id\":\"t1\",\"tabs\":[{\"id\":\"t1\",\"name\":\"One\",\"selection\":{\"selected_paths\":[\"a.blood\"]}}]},{\"id\":\"w2\",\"name\":\"switchblade\",\"folders\":[\"/s\"],\"active_tab_id\":\"t2\",\"tabs\":[{\"id\":\"t0\",\"name\":\"Setup\",\"selection\":{\"selected_paths\":[]}},{\"id\":\"t2\",\"name\":\"Main\",\"selection\":{\"selected_paths\":[\"x.blood\",\"y.blood\"]}}]}]}"
+    let st = rpce_parse_store(sample)
+    assert st.loaded && st.workspace_name == "switchblade"
+    assert st.tab_count == 2 && st.selected_count == 2 && st.workspace_count == 2
+    assert st.tab_name == "Main" && st.folder_path == "/s"
+    let aw = rpce_widget(st)
+    assert aw.kind is WidgetKind.Rpce && aw.title == "switchblade"
+    assert aw.detail == "2 tabs · 2 selected" && aw.trail == "2 ws"
+}
+
+test "rpce_parse_store handles empty or invalid JSON gracefully" {
+    let empty = rpce_parse_store("{not json")
+    assert empty.loaded && empty.workspace_name == ""
+    let aw = rpce_widget(empty)
+    assert aw.title == "No workspace"
+}
+
+test "Clipboard is first in default_config and Rpce is enabled and round-trips" {
+    let defs = WidgetConfig.default_config()
+    assert defs.slots.len() > 0 && defs.slots[0].kind is WidgetKind.Clipboard && defs.slots[0].enabled
+    assert defs.is_enabled(WidgetKind.Rpce)
+    let cfg = WidgetConfig.from_slug_list("rpce-blood")
+    assert WidgetConfig.decode_tsv(WidgetConfig.encode_tsv(cfg)).is_enabled(WidgetKind.Rpce)
+}
+
+test "build_active_root_widgets puts Clipboard first even when configured last" {
+    let st = test_launcher(ViewMode.Root, false)
+    st.live.widgets_cfg = WidgetConfig.from_slug_list("rpce,system,clipboard")
+    st.live.rpce = rpce_demo_state()
+    st.clipboard.items = [ClipEntry { id: ClipId { raw: 1 }, text: "hello", preview: "hello", lower: "hello", copied_at_s: 100, char_count: 5, line_count: 1 }]
+    let out = build_active_root_widgets(st.live, st.weather, st.clipboard, st.chat, st.catalog.cat, st.overrides, 120, 0)
+    assert out.len() == 3 && out[0].kind is WidgetKind.Clipboard
+    assert out[1].kind is WidgetKind.Rpce && out[2].kind is WidgetKind.System
+}
