@@ -1,0 +1,123 @@
+/// RepoPrompt activity: the report parser, the Root card, polling, the view and its actions.
+namespace switchblade
+
+priv const RP_REPORT: str = """
+{"ok":true,"version":1,"waiting":1,"running":1,"lost":0,"items":[{"kind":"agent","id":"a1","state":"waiting","title":"Fix parser","role":"engineer","model":"claudeCode:sonnet","workspace":"acme","question":"Run tests?","at_s":1000},{"kind":"oracle","id":"o1","state":"running","title":"","role":"review","model":"custom/big-model","workspace":"acme","question":"","at_s":940},{"kind":"agent","id":"x","state":"someday","title":"","role":"","model":"","workspace":"","question":"","at_s":0},{"kind":"agent","id":"a2","state":"completed","title":"Map code","role":"","model":"haiku","workspace":"web","question":"","at_s":400}]}
+"""
+
+priv fn rp_result(tag: str, exit_code: u32, output: str) -> ScriptRunResult {
+    ScriptRunResult { exit_code, mode: ScriptMode.Silent, path: tag.clone(), output: output.clone() }
+}
+
+priv fn rp_offers_stop(s: RpState, row: u64) -> bool {
+    build_rp_actions(s, row).any(|a: RowAction| -> bool { a.kind is RowActionKind.RpStop })
+}
+
+test "RepoPrompt report parses, skips unknown states, and names untitled Oracle calls" {
+    let runs = rp_parse(RP_REPORT) ?? []
+    assert runs.len() == 3
+    assert runs[0].model == "sonnet" && runs[0].note() == "Run tests?" && runs[0].timing(1090) == "1m"
+    assert runs[1].label() == "Oracle review" && runs[1].model == "big-model" && runs[1].note() == "acme"
+    assert runs[2].timing(8000) == "2h 6m ago" && runs[2].note() == "web"
+    assert rp_parse("") is .None && rp_parse("Error: unknown command") is .None
+    assert rp_short_model("claudeCode:claude-sonnet:low") == "claude-sonnet low" && rp_short_model("a:b/c:high") == "c high"
+    assert rp_short_model("trailing:") == "trailing:" && rp_short_model("plain") == "plain"
+}
+
+test "RepoPrompt card leads with what needs you and explains a missing or old command" {
+    let s = RpState { status: RpStatus.Ready, runs: rp_parse(RP_REPORT) ?? [] }
+    let w = rp_widget(s, 1090)
+    assert w.title == "RepoPrompt · 1 needs you" && w.detail == "Fix parser · 1m" && w.icon_ink == Ink.Warn
+    assert rp_widget(RpState { status: RpStatus.Ready }, 0).detail == "Nothing running"
+    assert rp_widget(RpState { status: RpStatus.Missing }, 0).detail == "Install rpce-blood"
+    assert rp_widget(RpState { status: RpStatus.Failed }, 0).detail == "Update rpce-blood"
+    let cfg = WidgetConfig.from_slug_list("repoprompt")
+    assert WidgetConfig.decode_tsv(WidgetConfig.encode_tsv(cfg)).is_enabled(WidgetKind.RepoPrompt)
+}
+
+test "RepoPrompt polls only while visible: each second when busy, slower when idle or missing" {
+    let st = test_launcher(ViewMode.Root, false)
+    st.visible = true
+    assert !rp_wants_tick(st)
+    st.live.root_widgets = [rp_widget(st.live.rp, 0)]
+    assert rp_wants_tick(st)
+    st.visible = false
+    assert !rp_wants_tick(st)
+    st.mode = ViewMode.RepoPrompt
+    st.visible = true
+    assert rp_wants_tick(st)
+    st.demo = true
+    assert !rp_wants_tick(st)
+    let busy = RpState { status: RpStatus.Ready, runs: rp_parse(RP_REPORT) ?? [] }
+    assert rp_interval_ns(busy) == 1_000_000_000 && rp_interval_ns(RpState { status: RpStatus.Ready }) == 3_000_000_000
+    assert rp_interval_ns(RpState { status: RpStatus.Missing }) == 30_000_000_000
+    assert rp_interval_ns(RpState { in_flight: true }) == RP_POLL_LOST_NS
+}
+
+test "RepoPrompt report updates keep the selected run, wait for an open menu, and clear on failure" {
+    let st = test_launcher(ViewMode.RepoPrompt, false)
+    st.visible = true
+    app_rp_apply(mut st, rp_result(RP_TAG_ACTIVITY, 0, RP_REPORT), 1000)
+    assert st.live.rp.filtered.len() == 3 && st.live.rp.sections("").len() == 3
+    st.selected = 1
+    let moved = std.text.replace(RP_REPORT, "\"id\":\"a1\",\"state\":\"waiting\"", "\"id\":\"a1\",\"state\":\"gone\"")
+    st.overlay.actions.open = true
+    app_rp_apply(mut st, rp_result(RP_TAG_ACTIVITY, 0, moved), 1000)
+    assert st.live.rp.runs.len() == 3 && st.selected == 1
+    st.overlay.actions.open = false
+    app_rp_apply(mut st, rp_result(RP_TAG_ACTIVITY, 0, moved), 1000)
+    assert st.live.rp.runs.len() == 2 && st.selected == 0 && st.live.rp.runs[0].id == "o1"
+    RpState.filter(mut st.live.rp, "MAP haiku")
+    assert st.live.rp.filtered == [1]
+    app_rp_apply(mut st, rp_result(RP_TAG_ACTIVITY, 127, "Command not found: rpce-blood"), 1000)
+    assert st.live.rp.status is RpStatus.Missing && st.live.rp.runs.len() == 0 && st.selected == 0
+    app_rp_apply(mut st, rp_result(RP_TAG_ACTIVITY, 2, "Error"), 1000)
+    assert st.live.rp.status is RpStatus.Failed
+}
+
+test "RepoPrompt offers Stop only for an active agent and opens from its command" {
+    let s = RpState { status: RpStatus.Ready, runs: rp_parse(RP_REPORT) ?? [] }
+    RpState.filter(mut s, "")
+    assert rp_offers_stop(s, 0) && !rp_offers_stop(s, 1) && !rp_offers_stop(s, 2)
+    assert build_rp_actions(s, 9).len() == 1
+    provide { std.sys.Host, AppTest } {
+        let host = HostHandle { raw: 0 }
+        let st = test_launcher(ViewMode.Root, true)
+        let vs = LauncherViewState.new()
+        app_run_system_action(mut st, mut vs, host, SystemAction.OpenRepoPrompt, 1)
+        assert st.mode is ViewMode.RepoPrompt && st.live.rp.filtered.len() == 4
+        app_handle_key(mut st, mut vs, host, KEY_DOWN, 0, 2)
+        assert st.selected == 1
+        app_handle_key(mut st, mut vs, host, KEY_ESCAPE, 0, 3)
+        assert st.mode is ViewMode.Root
+    }
+}
+
+test "Widgets scrolls to its last switch, which a click then toggles" {
+    provide { std.sys.Host, AppTest } {
+        let host = HostHandle { raw: 0 }
+        let st = test_launcher(ViewMode.Root, true)
+        let vs = LauncherViewState.new()
+        app_enter_mode(mut st, mut vs, host, ViewMode.Widgets)
+        let last = widget_row_count(st) - 1
+        for _ in 0..last { app_handle_key(mut st, mut vs, host, KEY_DOWN, 0, 1) }
+        assert st.selected == last && st.scroll_y > 0.0
+        let y = widgets_list_viewport(last + 1).row_y(st.scroll_y, last)
+        assert y + WIDGET_ROW_H <= LIST_BOTTOM
+        let was = st.live.widgets_cfg.slots[last].enabled
+        app_handle_mouse_down(mut st, mut vs, host, ROW_TEXT_X, y + 10.0, 0, 2)
+        assert st.live.widgets_cfg.slots[last].enabled != was
+    }
+}
+
+test "RepoPrompt is on by default after Clipboard and keeps a saved rpce setting" {
+    let defs = WidgetConfig.default_config()
+    assert defs.slots[0].kind is WidgetKind.Clipboard && defs.is_enabled(WidgetKind.RepoPrompt)
+    let cfg = WidgetConfig.from_slug_list("rpce,system,clipboard")
+    assert WidgetConfig.decode_tsv(WidgetConfig.encode_tsv(cfg)).is_enabled(WidgetKind.RepoPrompt)
+    let st = test_launcher(ViewMode.Root, false)
+    st.live.widgets_cfg = cfg
+    st.clipboard.items = [ClipEntry { id: ClipId { raw: 1 }, text: "hello", preview: "hello", lower: "hello", copied_at_s: 100, char_count: 5, line_count: 1 }]
+    let out = build_active_root_widgets(st.live, st.weather, st.clipboard, st.chat, st.catalog.cat, st.overrides, 120, 0)
+    assert out.len() == 3 && out[0].kind is WidgetKind.Clipboard && out[1].kind is WidgetKind.RepoPrompt
+}

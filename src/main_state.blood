@@ -210,7 +210,7 @@ pub struct LiveWidgetsState {
     pub gif: GifState = GifState {}
     pub speed: SpeedTest = SpeedTest {}
     pub sysmon: SysMonState = SysMonState {}
-    pub rpce: RpceWidgetState = RpceWidgetState {}
+    pub rp: RpState = RpState {}
     pub translator: TranslatorState = TranslatorState {}
     pub scratchpad: ScratchpadState = ScratchpadState {}
     pub plugin: PluginState = PluginState {}

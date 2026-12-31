@@ -11,6 +11,8 @@ priv fn pd_state(pins: u64) -> LauncherState {
     st.headless = true
     st.visible = true
     st.platform = .MacOS
+    // No cards, so the list does not move when a drop refreshes Root.
+    st.live.widgets_cfg = WidgetConfig.from_slug_list("now_playing")
     let apps: Vec<str> = []
     for r in st.rows { if r.kind is DisplayRowKind.App { apps.push(r.uri_key.clone()) } }
     st.overrides.pins = []

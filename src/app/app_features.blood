@@ -355,7 +355,7 @@ priv fn app_tabs_handle_click(mut st: LauncherState, host: HostHandle, px: f32, 
 }
 
 /// Handle Root widget strip card action pill click or primary activation for Timer, Now Playing and Price.
-priv fn app_exec_widget_action(mut st: LauncherState, mut vs: LauncherViewState, host: HostHandle, aw: ActiveWidget, now_ns: u64) needs { AppServices, std.sys.Fs, std.sys.Clock } {
+priv fn app_exec_widget_action(mut st: LauncherState, mut vs: LauncherViewState, host: HostHandle, aw: ActiveWidget, now_ns: u64) needs { AppServices, std.sys.Clock } {
     let now_s = now_epoch_s()
     match aw.action {
         WidgetAction.OpenUrl => {
@@ -386,7 +386,7 @@ priv fn app_exec_widget_action(mut st: LauncherState, mut vs: LauncherViewState,
                 WidgetKind.Schedule => app_enter_mode(mut st, mut vs, host, ViewMode.Schedule)
                 WidgetKind.Price => app_view_price(mut st, mut vs, host)
                 WidgetKind.System => app_enter_mode(mut st, mut vs, host, ViewMode.SystemMonitor)
-                WidgetKind.Rpce => app_activate_rpce_widget(mut st, now_ns)
+                WidgetKind.RepoPrompt => app_enter_mode(mut st, mut vs, host, ViewMode.RepoPrompt)
                 WidgetKind.Weather => app_enter_mode(mut st, mut vs, host, ViewMode.Weather)
                 WidgetKind.Clipboard => app_enter_mode(mut st, mut vs, host, ViewMode.Clipboard)
                 WidgetKind.OpenCode => app_activate_oc_widget(mut st, mut vs, host, now_ns)
@@ -478,6 +478,7 @@ priv fn app_wait_ms_for(st: LauncherState, activity: WaitActivity, now_s: i64, n
         w1
     }
     let w2 = if sysmon_wants_tick(st) { std.num.min(w_badge, sysmon_wait_ms(st.live.sysmon.last_poll_ns, now_ns)) } else { w_badge }
+    if rp_wants_tick(st) { w2 = std.num.min(w2, rp_wait_ms(st.live.rp, now_ns)) }
     let oc_wait = app_oc_next_wait_ms(st.live.http, now_ns)
     let w3 = if oc_wait < OC_NO_WAIT_MS { std.num.min(w2, oc_wait) } else { w2 }
     if app_plugin_next_wait_ms(st, now_ns) is .Some(pw) {

@@ -232,6 +232,7 @@ priv fn app_rebuild_rows(mut st: LauncherState, host: HostHandle) needs { AppSer
         ViewMode.Storage => st.storage.page.filter(st.query)
         ViewMode.Audio => AudioState.rebuild_filtered(mut st.live.audio, st.query)
         ViewMode.Bluetooth => BluetoothState.rebuild_filtered(mut st.live.bt, st.query)
+        ViewMode.RepoPrompt => RpState.filter(mut st.live.rp, st.query)
         ViewMode.Snippets => st.catalog.snippet_indices = SnippetStore.filter(st.catalog.snippets, st.query)
         ViewMode.Quicklinks => st.catalog.quicklink_indices = quicklinks_filter(st.catalog.quicklinks, st.query)
         ViewMode.Dictionary => app_dict_lookup(mut st, host, st.query, search: false)
@@ -393,6 +394,7 @@ priv fn app_enter_mode(mut st: LauncherState, mut vs: LauncherViewState, host: H
             if !st.demo && st.chat.turns.len() > 0 { ChatState.follow(mut st.chat, chat_viewport_h(st.chat)) }
         }
         ViewMode.Contacts => app_contacts_on_enter(mut st, host)
+        ViewMode.RepoPrompt => app_rp_enter(mut st, host, std.sys.Clock.now())
         ViewMode.SystemMonitor => app_sysmon_refresh(mut st, host, std.sys.Clock.now())
         ViewMode.Translate => app_tr_on_enter(mut st, host, std.sys.Clock.now())
         ViewMode.Scratchpad => app_scratchpad_on_enter(mut st, std.sys.Clock.now())
@@ -577,6 +579,7 @@ priv fn app_open_actions(mut st: LauncherState, host: HostHandle) needs { AppSer
         ViewMode.Plugin => build_plugin_actions(mut st.live.plugin, st.selected)
         ViewMode.Speedtest => build_speedtest_actions(st.live.speed)
         ViewMode.SystemMonitor => build_sysmon_actions(st.live.sysmon.ready)
+        ViewMode.RepoPrompt => build_rp_actions(st.live.rp, st.selected)
         ViewMode.Translate => build_translator_actions(st.live.translator, st.query)
         ViewMode.Scratchpad => build_scratchpad_actions(st.live.scratchpad, st.query, st.is_live() && st.home.len() > 0)
         ViewMode.Settings => if st.platform.is_linux() && !settings_has_page(st) && settings_selected_row(st) is .Some(SettingRow.SummonHotkey) { build_summon_hotkey_actions(st) } else { build_settings_actions(st) }
@@ -638,6 +641,7 @@ priv fn app_run_system_action(mut st: LauncherState, mut vs: LauncherViewState, 
         SystemAction.OpenMenuItems => app_enter_mode(mut st, mut vs, host, ViewMode.MenuItems)
         SystemAction.OpenCalcHistory => app_enter_mode(mut st, mut vs, host, ViewMode.CalcHistory)
         SystemAction.OpenSystemMonitor => app_enter_mode(mut st, mut vs, host, ViewMode.SystemMonitor)
+        SystemAction.OpenRepoPrompt => app_enter_mode(mut st, mut vs, host, ViewMode.RepoPrompt)
         SystemAction.OpenTranslator => app_enter_mode(mut st, mut vs, host, ViewMode.Translate)
         SystemAction.OpenScratchpad => app_enter_mode(mut st, mut vs, host, ViewMode.Scratchpad)
         SystemAction.MediaPlayPause | SystemAction.MediaNext | SystemAction.MediaPrev => {

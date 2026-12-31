@@ -34,6 +34,7 @@ pub enum ViewMode {
     Speedtest,
     Uninstall,
     Plugin,
+    RepoPrompt,
 }
 
 @derive(Eq, Copy)

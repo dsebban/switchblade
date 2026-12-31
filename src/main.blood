@@ -217,6 +217,7 @@ priv fn app_hit_mode_row(st: LauncherState, px: f32, py: f32) -> Option<u64> {
         ViewMode.CalcHistory => hit_test_calc_history_row(px, py, st.scroll_y, st.calc_history.filtered.len())
         ViewMode.Contacts => hit_test_contact_row(px, py, st.scroll_y, st.live.contacts.filtered.len())
         ViewMode.Uninstall => uninstall_hit(st.live.uninstall, px, py, st.scroll_y)
+        ViewMode.RepoPrompt => hit_test_rp_row(st.live.rp, st.query, px, py, st.scroll_y)
         ViewMode.Plugin => hit_test_plugin_row(st.live.plugin, st.scroll_y, px, py)
         ViewMode.SystemMonitor | ViewMode.Speedtest | ViewMode.Camera | ViewMode.Weather | ViewMode.Chat | ViewMode.Dictionary | ViewMode.Translate | ViewMode.Scratchpad | ViewMode.Onboarding => .None
     }
@@ -624,6 +625,7 @@ priv fn app_pump_frame(host: HostHandle, mut st: LauncherState, mut vs: Launcher
     weather_suggest_tick(mut st, host, latest_t)
     weather_tick(mut st, latest_t)
     app_sysmon_tick(mut st, host, latest_t)
+    app_rp_tick(mut st, host, latest_t)
     app_update_tick(mut st, host, now_epoch_s(), latest_t)
     app_dev_session_tick(mut st, vs, host, latest_t)
     // Let AppKit commit the first frame before running live refreshes.

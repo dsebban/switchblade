@@ -114,7 +114,7 @@ priv fn app_select_context_target(
         }
         ViewMode.Clipboard | ViewMode.Snippets | ViewMode.Schedule | ViewMode.Audio
             | ViewMode.Bluetooth | ViewMode.MenuItems | ViewMode.CalcHistory
-            | ViewMode.Contacts | ViewMode.Uninstall | ViewMode.Widgets => {
+            | ViewMode.Contacts | ViewMode.Uninstall | ViewMode.Widgets | ViewMode.RepoPrompt => {
             let row_i = app_hit_mode_row(st, px, py) ?? return false
             st.selected = row_i
             true

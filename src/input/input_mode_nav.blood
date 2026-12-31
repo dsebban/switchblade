@@ -98,6 +98,7 @@ priv fn app_handle_mode_nav(mut st: LauncherState, mut vs: LauncherViewState, ho
         ViewMode.Speedtest => if (mods.only_cmd() && key == 'r') || (key == KEY_RETURN && !mods.cmd && !mods.shift && !mods.alt && !mods.ctrl) {
             app_speedtest_action(mut st, mut vs, host, RowActionKind.RunExtension, now_ns)
         }
+        ViewMode.RepoPrompt => app_rp_handle_key(mut st, mut vs, host, key, mods, now_ns)
         ViewMode.SystemMonitor => app_sysmon_handle_key(mut st, mut vs, host, key, mods, now_ns)
         ViewMode.Translate => app_tr_handle_key(mut st, host, key, mods, now_ns)
         ViewMode.Scratchpad => ()
@@ -175,7 +176,7 @@ priv fn app_handle_mode_nav(mut st: LauncherState, mut vs: LauncherViewState, ho
                                 }
                             }
                             WidgetKind.System => app_enter_mode(mut st, mut vs, host, ViewMode.SystemMonitor)
-                            WidgetKind.Rpce => app_activate_rpce_widget(mut st, now_ns)
+                            WidgetKind.RepoPrompt => app_enter_mode(mut st, mut vs, host, ViewMode.RepoPrompt)
                             WidgetKind.Weather => app_enter_mode(mut st, mut vs, host, ViewMode.Weather)
                             WidgetKind.Clipboard => app_enter_mode(mut st, mut vs, host, ViewMode.Clipboard)
                             WidgetKind.OpenCode => app_activate_oc_widget(mut st, mut vs, host, now_ns)

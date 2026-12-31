@@ -1,0 +1,97 @@
+/// The RepoPrompt view: agents and Oracle calls by state, with model and elapsed time on the right.
+namespace switchblade
+
+priv const RP_SYMBOL: str = "brain"
+
+priv fn rp_viewport(s: RpState, query: str) -> ListViewport {
+    ListViewport { top: LIST_TOP, h: LIST_BOTTOM - LIST_TOP, row_h: ROW_H, count: s.filtered.len(), sections: s.sections(query) }
+}
+
+priv fn hit_test_rp_row(s: RpState, query: str, px: f32, py: f32, scroll_y: f32) -> Option<u64> {
+    hit_test_list_row(rp_viewport(s, query), px, py, scroll_y)
+}
+
+priv fn rp_empty(s: RpState, query: str) -> EmptyState {
+    match s.status {
+        RpStatus.Loading => EmptyState { symbol: RP_SYMBOL, headline: "Checking…", message: "Reading RepoPrompt activity" }
+        RpStatus.Missing => EmptyState { symbol: RP_SYMBOL, headline: "rpce-blood not found", message: "Install it in ~/.local/bin to see its agents and Oracle calls" }
+        RpStatus.Failed => EmptyState { symbol: RP_SYMBOL, headline: "Couldn’t read activity", message: "Update rpce-blood to a version with the activity command" }
+        RpStatus.Ready => if query.len() > 0 {
+            EmptyState { symbol: RP_SYMBOL, headline: "No matches", message: "Try a title, model or workspace" }
+        } else {
+            EmptyState { symbol: RP_SYMBOL, headline: "Nothing running", message: "Agents and Oracle calls appear here while they work" }
+        }
+    }
+}
+
+priv fn rp_emit_row(mut vs: LauncherViewState, r: RpRun, ry: f32, sel: bool, now_s: i64, clip: ui.Rect) needs { TextMeasure } {
+    let symbol = if r.oracle { RP_SYMBOL } else { "terminal.fill" }
+    view_emit_row_symbol_tile(mut vs, row_icon_rect(ry), RowSymbolTile { symbol, selected: sel, lit: r.is_active() }, clip, LAYER_BASE)
+    let st = if sel { State.Selected } else { State.Rest }
+    let y = ry + ROW_H * 0.5 - 10.5
+    let right = ROW_PILL_X + ROW_PILL_W - INSET_OUTER
+
+    let time = r.timing(now_s)
+    let time_w = view_text_w(time, TYPE_LABEL, WEIGHT_TABULAR_MEDIUM.to_u64()) + 2.0
+    let ink = match r.state {
+        RpRunState.Waiting | RpRunState.Lost => Ink.Warn
+        RpRunState.Failed => Ink.Danger
+        _ => if sel { Ink.Title } else { Ink.Quiet }
+    }
+    view_ink_text(mut vs, ui.Rect.new(right - time_w, y, time_w, 21.0), clip, time, TYPE_LABEL, WEIGHT_TABULAR_MEDIUM, 2, ink, st)
+    right = right - time_w - INSET_OUTER
+
+    let model_w = std.num.min(view_text_w(r.model, TYPE_LABEL, 0) + 2.0, 190.0)
+    view_ink_text(mut vs, ui.Rect.new(right - model_w, y, model_w, 21.0), clip, r.model, TYPE_LABEL, 0, 2, Ink.Faint, st)
+    right = right - model_w - INSET_OUTER
+
+    let label = r.label()
+    let title_w = std.num.min(view_text_w(label, TYPE_ROW, 1) + 2.0, right - ROW_TEXT_X)
+    view_ink_text(mut vs, ui.Rect.new(ROW_TEXT_X, y, title_w, 21.0), clip, label, TYPE_ROW, 1, 0, if sel { Ink.Title } else { Ink.Text }, st)
+    let note_x = ROW_TEXT_X + title_w + PAD_INNER
+    if right - note_x > 40.0 {
+        view_ink_text(mut vs, ui.Rect.new(note_x, y, right - note_x, 21.0), clip, r.note(), TYPE_LABEL, 0, 0, if sel { Ink.Quiet } else { Ink.Faint }, st)
+    }
+}
+
+priv fn render_rp_view(mut vs: LauncherViewState, st: LauncherState, sy: f32, options: FrameOptions, now_s: i64, full_clip: ui.Rect) needs { TextMeasure } {
+    let rp = st.live.rp
+    let menu = st.overlay.actions.open
+    view_emit_mode_header(mut vs, st.query, st.input.query_w, "Search agents and Oracle calls…", 0.0, SearchInputOptions { sel_all: options.query_sel_all, hide_caret: menu }, full_clip)
+    let count = rp.filtered.len()
+    if count == 0 {
+        view_emit_empty_state(mut vs, rp_empty(rp, st.query), full_clip)
+    } else {
+        let lv = rp_viewport(rp, st.query)
+        let clip = lv.clip(sy, 0.0, PANEL_W)
+        view_emit_list_sections(mut vs, lv, sy, clip)
+        for row: u64 in lv.first_row(sy)..lv.end_row(sy) {
+            let ry = lv.row_y(sy, row)
+            let sel = row == st.selected
+            view_emit_row_frame(mut vs, st.panel.glass, ry, clip, row: row, selected: sel, actions_open: menu)
+            rp_emit_row(mut vs, rp.runs[rp.filtered[row]], ry, sel, now_s, clip)
+        }
+        view_emit_list_scrollbar(mut vs, lv, PANEL_W - SCROLLBAR_X_INSET, sy, vs.sb_alpha, full_clip)
+    }
+    let hints: Vec<FooterHint> = []
+    if count > 0 { hints.push(FooterHint { label: "Open Log", keys: ["↵"], primary: true }) }
+    hints.push(footer_actions_hint())
+    view_emit_footer(mut vs, FooterLeft { symbol: RP_SYMBOL, label: "RepoPrompt" }, st.overlay.toast, hints, full_clip)
+}
+
+priv fn ui_emit_rp(st: LauncherState, vs: LauncherViewState, crisp_vp: ui.Rect, redact: bool, mut els: Vec<UiElement>) {
+    let rp = st.live.rp
+    if rp.filtered.len() == 0 {
+        let es = rp_empty(rp, st.query)
+        els.push(UiElement { ref_id: "empty:repoprompt", role: UiRole.EmptyState, label: es.headline, subtitle: es.message, rect: crisp_vp })
+        return ()
+    }
+    let lv = rp_viewport(rp, st.query)
+    ui_emit_sections(lv, st.scroll_y, mut els)
+    for i: u64 in 0..rp.filtered.len() {
+        let r = rp.runs[rp.filtered[i]]
+        let rect = ui_lv_row_rect(lv, st.scroll_y, i, ROW_PILL_W)
+        let label = if redact { "Run" } else { r.label() }
+        els.push(UiElement.list_row(i, label, rect, crisp_vp, i == st.selected, vs.hover_row, subtitle: if redact { "" } else { r.note() }, value: r.model.clone()))
+    }
+}

@@ -361,11 +361,11 @@ test "customizable Root widgets persist, reorder, adapt widths, and keep draw an
     assert std.text.contains(sp, "Switchblade Ranking") && std.text.contains(sp, "In 15m")
 
     let cfg = WidgetConfig.default_config()
-    assert cfg.slots.len() == 8 && cfg.slots[0].kind == WidgetKind.Schedule && cfg.slots[0].enabled
-    assert !cfg.slots[1].enabled && !cfg.slots[2].enabled && !cfg.slots[3].enabled
-    let _ = WidgetConfig.toggle(mut cfg, 2)
-    WidgetConfig.swap_slots(mut cfg, 2, 1)
-    assert cfg.slots[1].kind == WidgetKind.Clipboard
+    assert cfg.slots.len() == 9 && cfg.slots[0].kind == WidgetKind.Clipboard && cfg.slots[0].enabled
+    assert cfg.slots[1].enabled && cfg.slots[2].enabled && !cfg.slots[3].enabled && !cfg.slots[4].enabled
+    let _ = WidgetConfig.toggle(mut cfg, 3)
+    WidgetConfig.swap_slots(mut cfg, 3, 1)
+    assert cfg.slots[1].kind == WidgetKind.Weather && cfg.slots[1].enabled
     let raw = WidgetConfig.encode_tsv(cfg)
     let back = WidgetConfig.decode_tsv(raw)
     assert WidgetConfig.encode_tsv(back) == raw
@@ -373,8 +373,8 @@ test "customizable Root widgets persist, reorder, adapt widths, and keep draw an
     let clip = ClipboardHistory.demo(1700000000)
     let cat = CatalogIndex.new()
     let by_default = build_active_root_widgets(LiveWidgetsState { widgets_cfg: WidgetConfig.default_config(), schedule: sc.clone() }, wd, clip, ChatState.new(1), cat, OverrideStore.new(), 1700000000, 0)
-    assert by_default.len() == 1 && by_default[0].kind == WidgetKind.Schedule
-    assert build_active_root_widgets(LiveWidgetsState { widgets_cfg: WidgetConfig.default_config() }, wd, clip, ChatState.new(1), cat, OverrideStore.new(), 1700000000, 0).len() == 0
+    assert by_default.len() == 3 && by_default[0].kind == WidgetKind.Clipboard && by_default[1].kind == WidgetKind.RepoPrompt && by_default[2].kind == WidgetKind.Schedule
+    assert build_active_root_widgets(LiveWidgetsState { widgets_cfg: WidgetConfig.default_config() }, wd, clip, ChatState.new(1), cat, OverrideStore.new(), 1700000000, 0).len() == 2
     let active = build_active_root_widgets(LiveWidgetsState { widgets_cfg: WidgetConfig.from_slug_list("schedule,weather"), schedule: sc.clone() }, wd, clip, ChatState.new(1), cat, OverrideStore.new(), 1700000000, 0)
     assert active.len() == 2 && root_widgets_wide_first(active)
     assert active[1].title == "64°F" && active[1].trail == "San Francisco"
@@ -391,7 +391,7 @@ test "customizable Root widgets persist, reorder, adapt widths, and keep draw an
     assert jr.y - r0.y == 6.0 && (r0.y + r0.h) - (jr.y + jr.h) == 6.0 && (r0.x + r0.w) - (jr.x + jr.w) == 6.0
 
     let only_w = WidgetConfig.from_slug_list("weather")
-    assert only_w.slots.len() == 8 && only_w.slots[0].kind == WidgetKind.Weather && only_w.slots[0].enabled
+    assert only_w.slots.len() == 9 && only_w.slots[0].kind == WidgetKind.Weather && only_w.slots[0].enabled
     assert !only_w.slots[1].enabled && !only_w.slots[2].enabled && !only_w.slots[3].enabled
     let pair = WidgetConfig.from_slug_list(" Schedule , weather")
     assert pair.slots[0].kind == WidgetKind.Schedule && pair.slots[1].kind == WidgetKind.Weather && pair.slots[1].enabled
@@ -435,7 +435,7 @@ test "live OpenCode turns auto-surface in Root strip and duplicate unpinned rows
     ChatState.begin_turn(mut chat, "explain borrow checker", 100)
     assert chat.phase == ChatPhase.WaitingFirstToken
     let cat = CatalogIndex.new()
-    let live_ws = build_active_root_widgets(LiveWidgetsState { widgets_cfg: WidgetConfig.default_config(), schedule: sc.clone() }, wd, clip, chat, cat, OverrideStore.new(), now, 0)
+    let live_ws = build_active_root_widgets(LiveWidgetsState { widgets_cfg: WidgetConfig.from_slug_list("schedule"), schedule: sc.clone() }, wd, clip, chat, cat, OverrideStore.new(), now, 0)
     assert live_ws.len() == 2 && live_ws[1].kind == WidgetKind.OpenCode && live_ws[1].trail == "Thinking…"
     assert widget_strip_primary_label(live_ws[0]) == "Join Meet"
     assert widget_strip_primary_label(live_ws[1]) == "Open OpenCode"

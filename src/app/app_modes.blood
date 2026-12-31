@@ -590,9 +590,6 @@ priv fn app_toggle_widget(mut st: LauncherState, idx: u64, now_ns: u64) needs { 
                 st.live.price = load_price_cache(st.home, st.live.widgets_cfg.price_symbol)
             }
         }
-        if st.live.widgets_cfg.slots[slot_i].kind is WidgetKind.Rpce && now_on {
-            rpce_widget_refresh(mut st, now_epoch_s(), true)
-        }
     }
     app_sync_live_widgets(mut st, now_epoch_s())
     let name = widget_slot_title(st, slot_i)
@@ -656,7 +653,7 @@ priv fn app_sync_live_widgets(mut st: LauncherState, now_s: i64) {
             price_demo(mut st.live, now_s)
         }
         if !st.is_live() && !st.live.sysmon.ready { st.live.sysmon = SysMonState.demo() }
-        if !st.is_live() && !st.live.rpce.loaded { st.live.rpce = rpce_demo_state() }
+        if !st.is_live() && st.live.rp.runs.len() == 0 { st.live.rp = RpState.demo(now_s) }
         build_active_root_widgets(st.live, st.weather, st.clipboard, st.chat, st.catalog.cat, st.overrides, now_s, st.rt.tz_offset_s)
     } else {
         []

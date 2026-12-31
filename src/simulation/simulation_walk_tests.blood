@@ -1,4 +1,4 @@
-/// Deterministic simulation tests (DST) and programmatic UX walker across all 30 `ViewMode`s
+/// Deterministic simulation tests (DST) and programmatic UX walker across all 31 `ViewMode`s
 /// and the pure Weather HTTP state machines. Always `home = ""` with zero raw host FFI (`AppTest`).
 namespace switchblade
 
@@ -97,7 +97,7 @@ priv fn sw_push_recent(mut recent: Vec<str>, entry: str) {
 priv fn sw_all_modes() -> Vec<ViewMode> {
     [.Root, .Clipboard, .Emoji, .Gif, .Camera, .Processes, .Weather, .Schedule, .Chat, .Widgets,
      .Audio, .Bluetooth, .Snippets, .Quicklinks, .Dictionary, .Timers, .Tabs, .Windows, .MenuItems, .CalcHistory,
-     .Storage, .Settings, .AppIcon, .Contacts, .SystemMonitor, .Translate, .Onboarding, .Speedtest, .Uninstall, .Plugin]
+     .Storage, .Settings, .AppIcon, .Contacts, .SystemMonitor, .Translate, .Onboarding, .Speedtest, .Uninstall, .Plugin, .RepoPrompt]
 }
 
 priv fn sw_check_mode_footer(mode: ViewMode, labels: Vec<str>, host: HostHandle, mut out: Vec<str>, mut keys: Vec<str>) needs { AppServices, std.sys.Fs, std.sys.Clock, std.sys.Random } {
@@ -135,7 +135,7 @@ test "DST: every ViewMode passes systematic UX invariants" {
     provide { std.os.Libc, std.sys.Host, AppTest } {
         let host = HostHandle { raw: 0 }
         let modes = sw_all_modes()
-        assert modes.len() == 30
+        assert modes.len() == 31
         let out: Vec<str> = []
         let keys: Vec<str> = []
         let nomatch = "zzzz_no_match_99"
@@ -231,7 +231,7 @@ test "DST: every ViewMode passes systematic UX invariants" {
     }
 }
 
-test "DST: seeded random walk across 30 modes preserves invariants" {
+test "DST: seeded random walk across 31 modes preserves invariants" {
     provide { std.os.Libc, std.sys.Host, AppTest } {
         let host = HostHandle { raw: 0 }
         let modes = sw_all_modes()
@@ -256,7 +256,6 @@ test "DST: seeded random walk across 30 modes preserves invariants" {
             for step: u64 in 0..200 {
                 if !st.visible { st.visible = true; app_show_panel(mut st, host) }
                 let prev_mode = st.mode
-                let prev_sel = st.selected
                 let prev_q = st.query.clone()
                 let prev_modal = st.overlay.actions.open || !(st.overlay.card is PanelCard.None)
                 let pick = sw_next(mut rng) % 10u64
@@ -301,7 +300,8 @@ test "DST: seeded random walk across 30 modes preserves invariants" {
                     app_pin_drag_up(mut st, mut vs, host, px, py, now_ns)
                     app_file_drag_up(mut st, mut vs, host, px, py, now_ns)
                     sw_push_recent(mut recent, "click:$tag")
-                    if st.mode != prev_mode || st.selected != prev_sel || st.query != prev_q { free_scroll = false }
+                    // A click can select a row the wheel left half visible, and does not scroll to it.
+                    if st.mode != prev_mode || st.query != prev_q { free_scroll = false }
                     need_snap = true
                 } else {
                     app_hide(mut st, host)
@@ -357,7 +357,7 @@ test "DST live-state walker: all 30 modes enter, render, type, navigate, and esc
         provide { std.sim.SimClockStore, std.sim.SimClock } {
             let host = HostHandle { raw: 0 }
             let modes = sw_all_modes()
-            assert modes.len() == 30
+            assert modes.len() == 31
             let out: Vec<str> = []
             let keys: Vec<str> = []
             std.sim.ClockCtrl.set_mono(SNAP_T0_NS)

@@ -174,7 +174,7 @@ test "a disabled OpenCode widget stays hidden while background sessions work or 
     let now_s: i64 = 1_764_590_400
     let defaults = WidgetConfig.default_config()
     assert defaults.slots.any(|s: WidgetSlot| -> bool { s.kind == WidgetKind.OpenCode && !s.enabled })
-    assert oc_test_widgets(defaults, oc_demo_sessions(now_s), now_s).len() == 0
+    assert !oc_test_widgets(defaults, oc_demo_sessions(now_s), now_s).any(|aw: ActiveWidget| -> bool { aw.kind == WidgetKind.OpenCode })
     let off = WidgetConfig.decode_tsv("SWITCHBLADE_WIDGETS_V1\nSLOT\tschedule\t1\nSLOT\topencode\t0\n")
     let busy: Vec<OpenCodeSession> = [OpenCodeSession { id: "ses_1", title: "Build", dir_name: "blood2", updated_ms: 2000, status: OcStatus.Busy }]
     assert !oc_test_widgets(off, busy, now_s).any(|aw: ActiveWidget| -> bool { aw.kind == WidgetKind.OpenCode })

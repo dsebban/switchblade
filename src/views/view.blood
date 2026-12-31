@@ -701,6 +701,10 @@ priv fn render_launcher(
             render_speedtest_view(mut vs, st.live.speed, st.overlay.toast, full_clip)
             false
         }
+        ViewMode.RepoPrompt => {
+            render_rp_view(mut vs, st, sy, options, now_s, full_clip)
+            false
+        }
         ViewMode.SystemMonitor => {
             render_system_monitor_view(mut vs, st.live.sysmon, st.overlay.toast, full_clip)
             false

@@ -48,7 +48,7 @@ priv fn ui_widget_redacts(kind: WidgetKind) -> bool {
     match kind {
         WidgetKind.Clipboard | WidgetKind.Schedule | WidgetKind.OpenCode
         | WidgetKind.NowPlaying | WidgetKind.Timer | WidgetKind.Plugin
-        | WidgetKind.Price | WidgetKind.Weather | WidgetKind.Rpce => true
+        | WidgetKind.Price | WidgetKind.Weather | WidgetKind.RepoPrompt => true
         WidgetKind.System => false
     }
 }

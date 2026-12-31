@@ -12,7 +12,7 @@ pub enum WidgetKind {
     Price,
     Plugin,
     System,
-    Rpce,
+    RepoPrompt,
 }
 
 @derive(Eq, Copy)
@@ -82,7 +82,7 @@ priv fn widget_kind_slug(k: WidgetKind) -> str {
         WidgetKind.Price => "price",
         WidgetKind.Plugin => "plugin",
         WidgetKind.System => "system",
-        WidgetKind.Rpce => "rpce",
+        WidgetKind.RepoPrompt => "repoprompt",
     }
 }
 
@@ -90,7 +90,8 @@ priv fn widget_kind_from_slug(s: str) -> Option<WidgetKind> {
     let low = std.text.lower(std.text.trim(s))
     if low == "price" { return .Some(WidgetKind.Price) }
     if low == "system" { return .Some(WidgetKind.System) }
-    if low == "rpce" || low == "rpce-blood" || low == "repoprompt" { return .Some(WidgetKind.Rpce) }
+    // "rpce" is the slug an earlier fork build saved.
+    if low == "repoprompt" || low == "rpce" || low == "rpce-blood" { return .Some(WidgetKind.RepoPrompt) }
     if low == "schedule" || low == "calendar" { Option<WidgetKind>.Some(WidgetKind.Schedule) }
     else if low == "weather" { Option<WidgetKind>.Some(WidgetKind.Weather) }
     else if low == "clipboard" || low == "clip" { Option<WidgetKind>.Some(WidgetKind.Clipboard) }
@@ -111,7 +112,7 @@ priv fn widget_kind_title(k: WidgetKind) -> str {
         WidgetKind.Price => "Price",
         WidgetKind.Plugin => "Plugin",
         WidgetKind.System => "System",
-        WidgetKind.Rpce => "rpce-blood",
+        WidgetKind.RepoPrompt => "RepoPrompt",
     }
 }
 
@@ -126,7 +127,7 @@ priv fn widget_kind_desc(k: WidgetKind) -> str {
         WidgetKind.Price => "Type a stock or crypto symbol above to change it",
         WidgetKind.Plugin => "Live card from an installed plugin",
         WidgetKind.System => "Live CPU, RAM and GPU use",
-        WidgetKind.Rpce => "Active RepoPrompt Blood workspace and selection",
+        WidgetKind.RepoPrompt => "Agents and Oracle calls running in rpce-blood",
     }
 }
 
@@ -141,7 +142,7 @@ priv fn widget_kind_symbol(k: WidgetKind) -> str {
         WidgetKind.Price => PRICE_ICON,
         WidgetKind.Plugin => EXT_DEFAULT_SYMBOL,
         WidgetKind.System => "cpu",
-        WidgetKind.Rpce => "square.stack.3d.up",
+        WidgetKind.RepoPrompt => RP_SYMBOL,
     }
 }
 
@@ -149,7 +150,7 @@ pub fn WidgetConfig.default_config() -> WidgetConfig {
     WidgetConfig {
         slots: [
             WidgetSlot { kind: WidgetKind.Clipboard, enabled: true },
-            WidgetSlot { kind: WidgetKind.Rpce, enabled: true },
+            WidgetSlot { kind: WidgetKind.RepoPrompt, enabled: true },
             WidgetSlot { kind: WidgetKind.Schedule, enabled: true },
             WidgetSlot { kind: WidgetKind.Weather, enabled: false },
             WidgetSlot { kind: WidgetKind.OpenCode, enabled: false },
@@ -464,7 +465,7 @@ priv fn build_active_root_widgets(
                 if build_now_playing_widget(live.np, now_s) is .Some(aw) { out.push(aw) }
             }
             WidgetKind.System => out.push(system_widget(live.sysmon))
-            WidgetKind.Rpce => out.push(rpce_widget(live.rpce))
+            WidgetKind.RepoPrompt => out.push(rp_widget(live.rp, now_s))
             WidgetKind.Plugin => {
                 if plugin_widget_find_enabled(live.plugin_root.plugin_widgets, overrides, slot.plugin_key) is .Some(ei) {
                     if plugin_widget_to_active(live.plugin_root.plugin_widgets[ei]) is .Some(aw) {
@@ -507,7 +508,7 @@ priv fn widget_strip_primary_label(aw: ActiveWidget) -> str {
             WidgetKind.Price => "View Quote",
             WidgetKind.Plugin => "Open",
             WidgetKind.System => "Open System Monitor",
-            WidgetKind.Rpce => "Refresh rpce-blood",
+            WidgetKind.RepoPrompt => "Open RepoPrompt",
         }
     }
 }

@@ -268,7 +268,7 @@ test "plugin_merge_inline_rows caps per provider, ignores stale query, and gates
 
 test "PluginWidgetEntry maps to ActiveWidget, respects WIDGET_STRIP_MAX, and keeps 7 built-in slots" {
     let cfg = WidgetConfig.default_config()
-    assert cfg.slots.len() == 8
+    assert cfg.slots.len() == 9
     assert !cfg.slots.any(|s: WidgetSlot| -> bool { s.kind is WidgetKind.Plugin })
     assert widget_kind_from_slug("plugin") is .None
 
@@ -435,6 +435,7 @@ test "app_plugin_widget_finish_turn clears a previously shown card on View.None 
     provide { std.sys.Host, AppTest } {
         let host = HostHandle { raw: 0 }
         let st = test_launcher(ViewMode.Root, true)
+        st.live.widgets_cfg = WidgetConfig.from_slug_list("schedule")
         st.live.plugin_root.plugin_widgets = [PluginWidgetEntry {
             key: "hackernews/top-story",
             slug: "hackernews",
