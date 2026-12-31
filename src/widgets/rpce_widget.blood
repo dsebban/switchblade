@@ -1,6 +1,5 @@
-/// The rpce-blood Root widget: shows the repository rpce-blood was just used in, from
-/// `~/.local/share/repoprompt-ce/activity.json`. Once that is stale, it shows the active workspace,
-/// tab count and selection count from `workspaces/store.json` beside it.
+/// The rpce-blood Root widget: shows the active RepoPrompt Blood workspace, tab count, and
+/// selection count read directly from `~/.local/share/repoprompt-ce/workspaces/store.json`.
 namespace switchblade
 
 pub struct RpceWidgetState {
@@ -12,38 +11,12 @@ pub struct RpceWidgetState {
     pub workspace_count: u64 = 0
     pub folder_path: str = ""
     pub last_read_s: i64 = 0
-    pub activity_tool: str = ""
-    pub activity_age_s: i64 = 0
 }
 
 priv const RPCE_STORE_TTL_S: i64 = 15
-priv const RPCE_ACTIVITY_FRESH_S: i64 = 1800
 
 priv fn rpce_store_path(home: str) -> str {
     "$home/.local/share/repoprompt-ce/workspaces/store.json"
-}
-
-/// Replace the stored workspace with the repository of a recent tool call, if there is one.
-priv fn rpce_apply_activity(mut state: RpceWidgetState, raw: str, now_s: i64) -> bool {
-    let bytes = std.bytes.of_str(raw)
-    let root = std.json.Cursor.new(bytes.view_of())
-    try {
-        let folder = root.str_or("root", "")?
-        let tool = root.str_or("tool", "")?
-        let at_s = root.opt_field("updated_at_s")?
-        if at_s is .Some(at) && folder.len() > 0 && tool.len() > 0 {
-            let age_s = now_s - at.as_i64()?
-            if age_s >= -60 && age_s < RPCE_ACTIVITY_FRESH_S {
-                state.workspace_name = (try std.path.file_name(folder)).ok() ?? folder.clone()
-                state.folder_path = folder
-                state.activity_tool = tool
-                state.activity_age_s = std.num.max(age_s, 0)
-            }
-        }
-        true
-    } catch {
-        std.json.Bad { .. } => false
-    }
 }
 
 priv fn rpce_count_elems(arr: std.json.Cursor) -> u64 fails { std.json.Bad } {
@@ -155,17 +128,6 @@ priv fn rpce_widget(state: RpceWidgetState) -> ActiveWidget {
             icon_ink: Ink.Quiet,
         }
     }
-    if state.activity_tool.len() > 0 {
-        let age = if state.activity_age_s < 60 { "just now" } else { "${state.activity_age_s / 60}m ago" }
-        return ActiveWidget {
-            kind: WidgetKind.Rpce,
-            symbol: "square.stack.3d.up",
-            badge: "rpce",
-            title: state.workspace_name.clone(),
-            detail: "${state.activity_tool} · $age",
-            icon_ink: Ink.AccentSoft,
-        }
-    }
     let tab_word = if state.tab_count == 1 { "tab" } else { "tabs" }
     let detail = "${state.tab_count} $tab_word · ${state.selected_count} selected"
     let trail = if state.workspace_count > 1 { "${state.workspace_count} ws" } else { state.tab_name.clone() }
@@ -192,29 +154,35 @@ priv fn rpce_demo_state() -> RpceWidgetState {
     }
 }
 
-/// Returns whether the files were re-read, so the caller knows to rebuild the widget row.
-priv fn rpce_widget_refresh(mut st: LauncherState, now_s: i64, force: bool) -> bool needs { Store } {
+priv fn rpce_widget_refresh(mut st: LauncherState, now_s: i64, force: bool) needs { std.sys.Fs } {
     if !st.is_live() {
         if !st.live.rpce.loaded { st.live.rpce = rpce_demo_state() }
-        return false
+        return ()
     }
     if !force && st.live.rpce.loaded && !widget_due(st.live.rpce.last_read_s, now_s, RPCE_STORE_TTL_S) {
-        return false
+        return ()
     }
-    let next = rpce_parse_store(Store.read_private(rpce_store_path(st.home)))
-    let _ = rpce_apply_activity(mut next, Store.read_private("${st.home}/.local/share/repoprompt-ce/activity.json"), now_s)
+    let path = rpce_store_path(st.home)
+    let raw = std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { .. } => {
+            st.live.rpce = RpceWidgetState { loaded: true, last_read_s: now_s }
+            return ()
+        }
+        std.Malformed { .. } => {
+            st.live.rpce = RpceWidgetState { loaded: true, last_read_s: now_s }
+            return ()
+        }
+    }
+    let next = rpce_parse_store(raw)
     next.last_read_s = now_s
     st.live.rpce = next
-    true
 }
 
-priv fn app_activate_rpce_widget(mut st: LauncherState, now_ns: u64) needs { AppServices, std.sys.Clock } {
+priv fn app_activate_rpce_widget(mut st: LauncherState, now_ns: u64) needs { AppServices, std.sys.Fs, std.sys.Clock } {
     let now_s = now_epoch_s()
-    let _ = rpce_widget_refresh(mut st, now_s, true)
+    rpce_widget_refresh(mut st, now_s, true)
     app_sync_live_widgets(mut st, now_s)
-    let msg = if st.live.rpce.activity_tool.len() > 0 {
-        "rpce-blood · ${st.live.rpce.workspace_name} (${st.live.rpce.activity_tool})"
-    } else if st.live.rpce.workspace_name.len() > 0 {
+    let msg = if st.live.rpce.workspace_name.len() > 0 {
         "rpce-blood · ${st.live.rpce.workspace_name} (${st.live.rpce.selected_count} selected)"
     } else {
         "rpce-blood · no active workspace"

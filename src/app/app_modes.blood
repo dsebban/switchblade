@@ -577,7 +577,7 @@ priv fn app_toggle_widget(mut st: LauncherState, idx: u64, now_ns: u64) needs { 
             }
         }
         if st.live.widgets_cfg.slots[slot_i].kind is WidgetKind.Rpce && now_on {
-            let _ = rpce_widget_refresh(mut st, now_epoch_s(), true)
+            rpce_widget_refresh(mut st, now_epoch_s(), true)
         }
     }
     app_sync_live_widgets(mut st, now_epoch_s())

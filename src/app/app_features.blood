@@ -344,7 +344,7 @@ priv fn app_tabs_handle_click(mut st: LauncherState, host: HostHandle, px: f32, 
 }
 
 /// Handle Root widget strip card action pill click or primary activation for Timer, Now Playing and Price.
-priv fn app_exec_widget_action(mut st: LauncherState, mut vs: LauncherViewState, host: HostHandle, aw: ActiveWidget, now_ns: u64) needs { AppServices, std.sys.Clock } {
+priv fn app_exec_widget_action(mut st: LauncherState, mut vs: LauncherViewState, host: HostHandle, aw: ActiveWidget, now_ns: u64) needs { AppServices, std.sys.Fs, std.sys.Clock } {
     let now_s = now_epoch_s()
     match aw.action {
         WidgetAction.OpenUrl => {

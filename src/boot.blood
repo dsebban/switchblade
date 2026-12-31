@@ -354,7 +354,7 @@ pub fn app_boot(host: HostHandle, args: Vec<str>, options: CliOptions, reuse_hos
     if !offscreen {
         st.live.http.wx.env_location = std.os.env("SWITCHBLADE_WEATHER_LOCATION") ?? ""
         if widgets_follow_stock(st.live.widgets_cfg) { st.live.price = load_price_cache(home, st.live.widgets_cfg.price_symbol) }
-        if st.live.widgets_cfg.is_enabled(WidgetKind.Rpce) { let _ = rpce_widget_refresh(mut st, now_epoch_s(), true) }
+        if st.live.widgets_cfg.is_enabled(WidgetKind.Rpce) { rpce_widget_refresh(mut st, now_epoch_s(), true) }
         host_clipboard_sync(host)
         let boot_now_s = now_epoch_s()
         app_clip_apply_limits(mut st, host, boot_now_s)
