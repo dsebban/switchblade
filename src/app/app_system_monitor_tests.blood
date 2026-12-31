@@ -233,3 +233,41 @@ test "System Monitor handles missing sensors, flat memory, warnings and full-len
         assert a[1] == (chart.y + 24.0 + ROW_H + INSET_OUTER + chart.bottom()) * 0.5
     }
 }
+
+test "Processes rows carry a quit mark that signals that row's process, and port rows still ask twice" {
+    provide { std.sys.Host } {
+        provide { AppTest } {
+            let host = HostHandle { raw: 0 }
+            let st = test_launcher(ViewMode.Root, true)
+            let vs = LauncherViewState.new()
+            app_enter_mode(mut st, mut vs, host, ViewMode.Processes)
+            app_handle_key(mut st, mut vs, host, KEY_TAB, 0, 100)
+            assert st.live.proc_by_memory
+            let snap = monitor_snapshot(mut vs, st)
+            assert snap.audit_warnings.len() == 0
+            let marks: u64 = 0
+            for el in snap.elements {
+                if el.ref_id == "proc:kill:7402" {
+                    app_handle_mouse_down(mut st, mut vs, host, el.rect.x + el.rect.w * 0.5, el.rect.y + el.rect.h * 0.5, 0, 110)
+                }
+                if el.ref_id.starts_with("proc:kill:") { marks = marks + 1 }
+            }
+            assert marks == st.live.proc_indices.len()
+            assert st.overlay.toast == "Sent SIGTERM to PID 7402"
+            // The second click of a double-click lands on whatever row moved under it: ignore it.
+            for el in monitor_snapshot(mut vs, st).elements {
+                if el.ref_id == "proc:kill:2910" {
+                    app_handle_mouse_down(mut st, mut vs, host, el.rect.x + el.rect.w * 0.5, el.rect.y + el.rect.h * 0.5, 0, 120)
+                }
+            }
+            assert st.overlay.confirm_kill is .None
+            assert st.overlay.toast == "Sent SIGTERM to PID 7402"
+            for el in monitor_snapshot(mut vs, st).elements {
+                if el.ref_id == "proc:kill:2910" {
+                    app_handle_mouse_down(mut st, mut vs, host, el.rect.x + el.rect.w * 0.5, el.rect.y + el.rect.h * 0.5, 0, 1_000_000_120)
+                }
+            }
+            assert st.overlay.confirm_kill is .Some(PendingPortKill { pid: 2910, port: 4096, .. })
+        }
+    }
+}

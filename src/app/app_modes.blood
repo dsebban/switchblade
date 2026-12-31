@@ -287,6 +287,18 @@ priv fn app_toggle_process_sort(mut st: LauncherState, mut vs: LauncherViewState
     st.dirty = true
 }
 
+/// Open Processes sorted by memory, so the biggest RAM users lead (`Memory Hogs`).
+priv fn app_enter_memory_hogs(mut st: LauncherState, mut vs: LauncherViewState, host: HostHandle) needs { AppServices, std.sys.Clock } {
+    app_enter_mode(mut st, mut vs, host, ViewMode.Processes)
+    if !(st.mode is ViewMode.Processes) { return () }
+    st.live.proc_by_memory = true
+    st.live.proc_indices = process_view_indices(st.live.procs, st.query, st.live.proc_by_memory)
+    st.selected = 0
+    st.scroll_y = 0.0
+    vs.hover_row = .None
+    st.dirty = true
+}
+
 priv fn app_exec_proc_action(mut st: LauncherState, mut vs: LauncherViewState, host: HostHandle, action: RowActionKind, now_ns: u64) needs { AppServices, std.sys.Clock } {
     if action is RowActionKind.ProcessToggleSort {
         app_toggle_process_sort(mut st, mut vs)

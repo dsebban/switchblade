@@ -335,7 +335,11 @@ priv fn ui_emit_mode_elements(
             for i: u64 in 0..st.live.proc_indices.len() {
                 let p = st.live.procs[st.live.proc_indices[i]]
                 let rect = ui_lv_row_rect(lv, st.scroll_y, i, ROW_PILL_W)
-                els.push(UiElement.list_row(i, proc_title(p), rect, crisp_vp, i == st.selected, vs.hover_row, subtitle: process_view_meta(p), value: "${p.pid}"))
+                els.push(UiElement.list_row(i, proc_title(p), rect, crisp_vp, i == st.selected, vs.hover_row, ref_id: "proc:${p.pid}", subtitle: process_view_meta(p), value: "${p.pid}"))
+                if !proc_is_protected(p) {
+                    let kill = proc_row_kill_rect(lv.row_y(st.scroll_y, i))
+                    els.push(UiElement { ref_id: "proc:kill:${p.pid}", parent_ref: "proc:${p.pid}", role: UiRole.Button, label: "Quit ${p.name}", shortcut: "↵", rect: kill, offscreen: ui_rect_offscreen(kill, crisp_vp) })
+                }
             }
         }
         ViewMode.Gif => ui_emit_gif_tiles(st, crisp_vp, vs.hover_row, mut els)

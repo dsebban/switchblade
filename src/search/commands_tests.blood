@@ -16,7 +16,7 @@ priv fn cmd_test_top_action(cmds: Vec<SystemCmd>, query: str) -> Option<SystemAc
 
 test "builtin commands include views and safe system actions with lowercase metadata" {
     let cmds = builtin_commands()
-    assert cmds.len() == 125
+    assert cmds.len() == 126
     assert cmds[0].action is SystemAction.OpenClipboard
     assert cmds[1].action is SystemAction.OpenEmoji
     assert cmds[2].action is SystemAction.OpenCamera
@@ -122,6 +122,22 @@ test "keywords surface commands the title does not name" {
     assert cmd_test_top_action(cmds, "pid") is .Some(SystemAction.OpenProcesses)
 }
 
+test "Memory Hogs is a cross-platform command that deep links open by its memory-hogs id" {
+    for platform in [Platform.MacOS, Platform.Linux, Platform.Windows] {
+        let cmds = builtin_commands_for(platform)
+        let hogs = cmd_test_find(cmds, SystemAction.OpenMemoryHogs)
+        assert hogs.slug == "cmd:memory-hogs" && hogs.title == "Memory Hogs" && hogs.symbol == "cpu.fill"
+        for q in ["memory hogs", "hogs", "memory hog"] {
+            assert cmd_test_top_action(cmds, q) is .Some(SystemAction.OpenMemoryHogs)
+        }
+    }
+    assert cmd_support(SystemAction.OpenMemoryHogs) is PlatformSupport.All
+    assert cmd_accent_ink(CMD_SLUG_MEMORY_HOGS) is Ink.Ok
+    assert deep_link_cmd_id(SystemAction.OpenMemoryHogs) == "memory-hogs"
+    assert deep_link_action_policy(SystemAction.OpenMemoryHogs) is DeepLinkPolicy.Open
+    assert deep_link_find_action("memory-hogs") is .Some(SystemAction.OpenMemoryHogs)
+}
+
 
 priv fn cmd_test_find(cmds: Vec<SystemCmd>, action: SystemAction) -> SystemCmd {
     let found: Option<SystemCmd> = for c in cmds {
@@ -137,7 +153,7 @@ priv fn cmd_test_find(cmds: Vec<SystemCmd>, action: SystemAction) -> SystemCmd {
 
 test "reindex apps and files carries refresh keywords and a live count title" {
     let cmds = builtin_commands()
-    assert cmds.len() == 125
+    assert cmds.len() == 126
     assert cmd_test_top_action(cmds, "paste deck") is .Some(SystemAction.OpenPasteDeck)
     assert cmd_slug(SystemAction.OpenPasteDeck) == "cmd:paste_deck"
     let reindex = cmd_test_find(cmds, SystemAction.ReindexFiles)

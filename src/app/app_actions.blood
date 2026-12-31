@@ -615,6 +615,7 @@ priv fn app_run_system_action(mut st: LauncherState, mut vs: LauncherViewState, 
         SystemAction.OpenGif => app_enter_mode(mut st, mut vs, host, ViewMode.Gif)
         SystemAction.OpenCamera => app_enter_mode(mut st, mut vs, host, ViewMode.Camera)
         SystemAction.OpenProcesses => app_enter_mode(mut st, mut vs, host, ViewMode.Processes)
+        SystemAction.OpenMemoryHogs => app_enter_memory_hogs(mut st, mut vs, host)
         SystemAction.OpenWeather => app_enter_mode(mut st, mut vs, host, ViewMode.Weather)
         SystemAction.OpenDictionary => app_enter_dictionary(mut st, mut vs, host, "", DictTab.Definitions)
         SystemAction.OpenTimers => app_enter_mode(mut st, mut vs, host, ViewMode.Timers)

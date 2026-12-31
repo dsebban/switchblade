@@ -78,7 +78,7 @@ priv fn system_action_view(act: SystemAction) -> Option<ViewMode> {
         SystemAction.OpenClipboard | SystemAction.OpenPasteDeck => Option<ViewMode>.Some(ViewMode.Clipboard)
         SystemAction.OpenEmoji => Option<ViewMode>.Some(ViewMode.Emoji)
         SystemAction.OpenCamera => Option<ViewMode>.Some(ViewMode.Camera)
-        SystemAction.OpenProcesses => Option<ViewMode>.Some(ViewMode.Processes)
+        SystemAction.OpenProcesses | SystemAction.OpenMemoryHogs => Option<ViewMode>.Some(ViewMode.Processes)
         SystemAction.OpenWeather => Option<ViewMode>.Some(ViewMode.Weather)
         SystemAction.OpenDictionary => Option<ViewMode>.Some(ViewMode.Dictionary)
         SystemAction.OpenTimers => Option<ViewMode>.Some(ViewMode.Timers)
@@ -159,7 +159,7 @@ priv fn app_run_custom_hotkey(mut st: LauncherState, mut vs: LauncherViewState, 
                     .Some(view) => {
                         let already_open = st.visible && (
                             hotkey_root_scope_active(st, act)
-                            || (st.mode == view && !(view is ViewMode.Root) && !(act is SystemAction.SaveCurrentPage) && !(act is SystemAction.CreateSnippet && !snip_editor_open(st)) && !(act is SystemAction.EditAiModel && !(st.panel.settings.page is SettingsPage.AiModel { .. })) && !(act is SystemAction.OpenPasteDeck && !st.overlay.paste_deck.open))
+                            || (st.mode == view && !(view is ViewMode.Root) && !(act is SystemAction.SaveCurrentPage) && !(act is SystemAction.CreateSnippet && !snip_editor_open(st)) && !(act is SystemAction.EditAiModel && !(st.panel.settings.page is SettingsPage.AiModel { .. })) && !(act is SystemAction.OpenPasteDeck && !st.overlay.paste_deck.open) && !(act is SystemAction.OpenMemoryHogs && !st.live.proc_by_memory))
                         )
                         if cmd_requires_confirm(act) && !app_is_confirm_armed(st, act, now_ns) {
                             app_show_confirm_command(mut st, mut vs, host, act, key, hotkey_item_title(st.catalog.cmds, key), now_ns)

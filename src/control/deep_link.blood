@@ -201,7 +201,7 @@ pub fn deep_link_action_policy(action: SystemAction) -> DeepLinkPolicy {
     match action {
         // Views, scopes, and empty editors: show the panel without running external or destructive work.
         SystemAction.OpenClipboard | SystemAction.OpenPasteDeck | SystemAction.OpenEmoji
-        | SystemAction.OpenGif | SystemAction.OpenCamera | SystemAction.OpenProcesses
+        | SystemAction.OpenGif | SystemAction.OpenCamera | SystemAction.OpenProcesses | SystemAction.OpenMemoryHogs
         | SystemAction.OpenWeather | SystemAction.OpenSchedule | SystemAction.SearchFiles
         | SystemAction.SearchScreenshots | SystemAction.OpenChat | SystemAction.OpenGlassSettings
         | SystemAction.OpenWidgets | SystemAction.OpenAudio | SystemAction.OpenBluetooth

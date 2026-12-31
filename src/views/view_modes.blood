@@ -93,6 +93,49 @@ priv fn hit_test_emoji_tile(px: f32, py: f32, scroll_y: f32, count: u64, has_dra
     hit_test_emoji_tile_sectioned(px, py, scroll_y, count, has_draft, 0)
 }
 
+/// Edge of a Processes row's quit mark.
+priv const PROC_KILL_MARK: f32 = 28.0
+/// Width of the memory level track under a row's metadata when sorted by memory.
+priv const PROC_MEM_BAR_W: f32 = 132.0
+/// Resident sizes at or above these read as warning and danger on the memory track.
+priv const PROC_MEM_WARN_MB: u32 = 512
+priv const PROC_MEM_DANGER_MB: u32 = 2048
+/// A second quit-mark click this soon after the first only lands on the same PID: the list re-sorts
+/// after a quit, so a double-click must never quit whatever row moved under the pointer.
+priv const PROC_KILL_REPEAT_NS: u64 = 600_000_000
+
+/// The quit mark at the right end of the Processes row whose top is `ry`.
+@budget(max_heap_allocs: 0)
+priv fn proc_row_kill_rect(ry: f32) -> ui.Rect {
+    ui.Rect { x: PANEL_W - SPINE_X - PROC_KILL_MARK + 6.0, y: ry + (ROW_H - PROC_KILL_MARK) * 0.5, w: PROC_KILL_MARK, h: PROC_KILL_MARK }
+}
+
+/// The visible Processes row whose quit mark is under the pointer.
+priv fn hit_test_proc_kill(px: f32, py: f32, scroll_y: f32, count: u64) -> Option<u64> {
+    let row_i = hit_test_row(px, py, scroll_y, count) ?? return .None
+    let lv = root_list_viewport(count)
+    if hit_test_rect(proc_row_kill_rect(lv.row_y(scroll_y, row_i)), 0.0, px, py) { .Some(row_i) } else { .None }
+}
+
+/// True when a quit-mark click on `pid` at `now_ns` is too soon after a click on a different PID.
+@budget(max_heap_allocs: 0)
+priv fn proc_kill_click_too_soon(last_pid: u32, last_ns: u64, pid: u32, now_ns: u64) -> bool {
+    last_ns > 0 && pid != last_pid && now_ns < last_ns + PROC_KILL_REPEAT_NS
+}
+
+/// The largest resident size among the listed rows, at least 1 MB.
+@budget(max_heap_allocs: 0)
+priv fn proc_max_mem_mb(procs: Vec<ProcessEntry>, proc_indices: Vec<u64>) -> u32 {
+    let m: u32 = 1
+    for i in proc_indices { m = std.num.max(m, procs[i].mem_mb) }
+    m
+}
+
+@budget(max_heap_allocs: 0)
+priv fn proc_mem_ink(mem_mb: u32) -> Ink {
+    if mem_mb >= PROC_MEM_DANGER_MB { Ink.Danger } else if mem_mb >= PROC_MEM_WARN_MB { Ink.Warn } else { Ink.Accent }
+}
+
 /// Render the Processes & Listening Ports view with live CPU/RAM/port badges and SIGTERM / SIGKILL controls.
 priv fn render_processes_view(
     mut vs: LauncherViewState,
@@ -117,6 +160,7 @@ priv fn render_processes_view(
     } else {
         let lv = root_list_viewport(cnt)
         let list_clip = lv.clip(scroll_y, 0.0, PANEL_W)
+        let max_mem = if by_memory { proc_max_mem_mb(procs, proc_indices) } else { 1 }
         for row_i: u64 in lv.first_row(scroll_y)..lv.end_row(scroll_y) {
             let p = procs[proc_indices[row_i]]
             let ry = lv.row_y(scroll_y, row_i)
@@ -134,12 +178,24 @@ priv fn render_processes_view(
             let title_box_w: f32 = if title_w > 220.0 { 220.0 } else { title_w + 6.0 }
             view_ink_text(mut vs, ui.Rect { x: ROW_TEXT_X, y: ry + 7.5, w: title_box_w, h: 21.0 }, list_clip, title, TYPE_LABEL, 1, 0, if is_sel { Ink.Title } else { Ink.Text }, if is_sel { State.Selected } else { State.Rest })
             let cmd_x = ROW_TEXT_X + title_box_w + 8.0
-            let cmd_w = PANEL_W - 228.0 - cmd_x
+            let kill = proc_row_kill_rect(ry)
+            let meta_r = ui.Rect { x: kill.x - 4.0 - 198.0, y: ry + 8.0, w: 198.0, h: 20.0 }
+            let cmd_w = meta_r.x - 30.0 - cmd_x
             if cmd_w > 40.0 {
                 view_ink_text(mut vs, ui.Rect { x: cmd_x, y: ry + 8.0, w: cmd_w, h: 20.0 }, list_clip, p.command, TYPE_UI, 0, 0, if is_sel { Ink.Quiet } else { Ink.Faint }, State.Rest)
             }
             let meta = process_view_meta(p)
-            view_ink_text(mut vs, ui.Rect { x: PANEL_W - SPINE_X - 198.0, y: ry + 8.0, w: 198.0, h: 20.0 }, list_clip, meta, TYPE_CHIP, 0, 2, if is_sel { Ink.Quiet } else { Ink.Faint }, State.Rest)
+            let meta_box = if by_memory { meta_r.offset(0.0, -3.0) } else { meta_r }
+            view_ink_text(mut vs, meta_box, list_clip, meta, TYPE_CHIP, 0, 2, if is_sel { Ink.Quiet } else { Ink.Faint }, State.Rest)
+            if by_memory {
+                let bar = ui.Rect { x: meta_r.right() - PROC_MEM_BAR_W, y: ry + 27.0, w: PROC_MEM_BAR_W, h: 3.0 }
+                let x10 = (p.mem_mb.to_u64() * 1000 / max_mem.to_u64()).to_u32()
+                sysmon_emit_level(mut vs, bar, x10, proc_mem_ink(p.mem_mb), list_clip)
+            }
+            if proc_is_protected(p) { continue }
+            let hov = view_track_hover(mut vs, kill)
+            if hov { view_fill(mut vs, kill.inset(3.0), list_clip, RADIUS_ICON, view_glass_themed(vs.th, GlassTone.ControlLit)) }
+            view_emit_icon(mut vs, kill.inset(9.0), list_clip, "xmark", ICON_SF_SYMBOL, 1, 9.0, IconTint.Role { ink: if hov { Ink.Danger } else if is_sel { Ink.Title } else { Ink.Faint }, state: State.Rest })
         }
         view_emit_list_scrollbar(mut vs, lv, mode_scrollbar_x(ViewMode.Processes), scroll_y, vs.sb_alpha, full_clip)
     }

@@ -1,0 +1,43 @@
+/// Memory Hogs: the Root command and its hotkey open Processes already sorted by memory.
+namespace switchblade
+
+priv fn memory_hogs_fire_hotkey(mut st: LauncherState, mut vs: LauncherViewState, host: HostHandle, slot: u64) needs { AppServices, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Process } {
+    let t = std.sys.Clock.now()
+    app_dispatch_event(mut st, mut vs, host, ui.HostEvent { kind: 11, mods: 0, a: (HOTKEY_CUSTOM_BASE + slot).to_i32(), b: 0, t_ns: t }, t)
+}
+
+test "Memory Hogs opens Processes sorted by memory, and Processes still opens sorted by CPU" {
+    provide { std.sys.Host } {
+        provide { AppTest } {
+            let host = HostHandle { raw: 0 }
+            let st = test_launcher(ViewMode.Root, true)
+            let vs = LauncherViewState.new()
+            app_run_system_action(mut st, mut vs, host, SystemAction.OpenMemoryHogs, 100)
+            assert st.mode is ViewMode.Processes && st.live.proc_by_memory && st.selected == 0 && st.scroll_y == 0.0
+            assert st.live.proc_indices.len() == st.live.procs.len() && st.live.procs[st.live.proc_indices[0]].name == "Browser"
+            app_enter_mode(mut st, mut vs, host, ViewMode.Root)
+            app_run_system_action(mut st, mut vs, host, SystemAction.OpenProcesses, 200)
+            assert st.mode is ViewMode.Processes && !st.live.proc_by_memory && st.live.procs[st.live.proc_indices[0]].name == "node"
+        }
+    }
+}
+
+test "A Memory Hogs hotkey summons memory-sorted Processes, re-sorts a CPU list, and hides on a second press" {
+    provide { std.sys.Host, AppTest } {
+        let host = HostHandle { raw: 0 }
+        let vs = LauncherViewState.new()
+        let st = test_launcher(ViewMode.Root, true)
+        st.visible = false
+        st.catalog.cmds = builtin_commands_for(Platform.MacOS)
+        OverrideStore.set_hotkey(mut st.overrides, "cmd:memory-hogs", 46, MOD_CTRL | MOD_CMD, "⌃⌘M")
+        assert system_action_view(SystemAction.OpenMemoryHogs) is .Some(ViewMode.Processes)
+        memory_hogs_fire_hotkey(mut st, mut vs, host, 0)
+        assert st.visible && st.mode is ViewMode.Processes && st.live.proc_by_memory && st.panel.opened_via_hotkey
+        app_handle_key(mut st, mut vs, host, KEY_TAB, 0, std.sys.Clock.now())
+        assert !st.live.proc_by_memory
+        memory_hogs_fire_hotkey(mut st, mut vs, host, 0)
+        assert st.visible && st.mode is ViewMode.Processes && st.live.proc_by_memory && st.selected == 0
+        memory_hogs_fire_hotkey(mut st, mut vs, host, 0)
+        assert !st.visible
+    }
+}

@@ -225,6 +225,9 @@ pub struct LiveWidgetsState {
     pub proc_indices: Vec<u64> = []
     pub proc_from_monitor: bool = false
     pub proc_by_memory: bool = false
+    /// PID and time of the last quit-mark click, so a double-click can't quit the row that moves under it.
+    pub proc_kill_click_pid: u32 = 0
+    pub proc_kill_click_ns: u64 = 0
     pub procs_fetched_ns: u64 = 0
     pub oc_sessions: Vec<OpenCodeSession> = []
     pub oc_sessions_fetched_ns: u64 = 0

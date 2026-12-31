@@ -413,7 +413,18 @@ priv fn app_handle_mouse_down(mut st: LauncherState, mut vs: LauncherViewState, 
                 }
             }
             ViewMode.Processes => {
-                if hit_test_row(px, py, st.scroll_y, st.live.proc_indices.len()) is .Some(row_i) {
+                let kill_row = hit_test_proc_kill(px, py, st.scroll_y, st.live.proc_indices.len())
+                    ?? std.u64.MAX
+                let kill_p: Option<ProcessEntry> = if kill_row < st.live.proc_indices.len() { .Some(st.live.procs[st.live.proc_indices[kill_row]].clone()) } else { .None }
+                if kill_p is .Some(p) && !proc_is_protected(p) {
+                    if !proc_kill_click_too_soon(st.live.proc_kill_click_pid, st.live.proc_kill_click_ns, p.pid, now_ns) {
+                        st.live.proc_kill_click_pid = p.pid
+                        st.live.proc_kill_click_ns = now_ns
+                        if kill_row != st.selected { let _ = app_clear_system_confirm(mut st) }
+                        st.selected = kill_row
+                        app_exec_proc_action(mut st, mut vs, host, RowActionKind.KillTerm, now_ns)
+                    }
+                } else if hit_test_row(px, py, st.scroll_y, st.live.proc_indices.len()) is .Some(row_i) {
                     if row_i != st.selected { let _ = app_clear_system_confirm(mut st) }
                     st.selected = row_i
                     st.dirty = true
