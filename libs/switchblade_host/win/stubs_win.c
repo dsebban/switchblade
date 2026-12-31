@@ -54,13 +54,18 @@ uint64_t switchblade_mac_read_summon_hotkey(uint64_t host, uint8_t *buf, uint64_
     return 0u;
 }
 
+uint64_t switchblade_mac_read_hotkey_trigger(uint64_t host, uint64_t id, uint8_t *buf, uint64_t cap) {
+    (void)host; (void)id; (void)buf; (void)cap;
+    return 0u;
+}
+
 uint64_t switchblade_mac_clipboard_watch(uint64_t host, uint64_t enabled) {
     (void)host; (void)enabled;
     return 0u;
 }
 
-uint64_t switchblade_mac_storage_scan(uint64_t host, const uint8_t *path, uint64_t len) {
-    (void)host; (void)path; (void)len;
+uint64_t switchblade_mac_storage_scan(uint64_t host, const uint8_t *path, uint64_t len, uint64_t refresh) {
+    (void)host; (void)path; (void)len; (void)refresh;
     return 0u;
 }
 

@@ -436,7 +436,9 @@ priv fn build_active_root_widgets(
                         "Thinking…"
                     } else if chat.phase == ChatPhase.Streaming {
                         "Streaming…"
-                    } else if chat.turns.len() > 0 {
+                    } else if chat.turns.len() == 1 {
+                        "1 turn"
+                    } else if chat.turns.len() > 1 {
                         "${chat.turns.len()} turns"
                     } else {
                         "Tab to chat"
@@ -454,7 +456,7 @@ priv fn build_active_root_widgets(
             }
             WidgetKind.Timer => {
                 if TimersState.primary_index(live.timers) is .Some(ti) {
-                    out.push(timer_build_active_widget(live.timers.items[ti], now_s, tz_offset_s))
+                    out.push(timer_build_active_widget(live.timers.items[ti], now_s, tz_offset_s, live.schedule.locale))
                 }
             }
             WidgetKind.Price => out.push(price_widget(live, now_s))

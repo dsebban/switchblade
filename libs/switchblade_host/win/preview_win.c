@@ -80,6 +80,7 @@ typedef struct {
     HWND hwnd;
     HWND panel;
     bool visible;
+    bool suppress_dpi_suggested;
     int scroll;
     int max_scroll;
     int wheel_accum;
@@ -1200,7 +1201,7 @@ static LRESULT CALLBACK preview_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
             return 0;
         case WM_DPICHANGED: {
             const RECT *r = (const RECT *)lp;
-            if (r) {
+            if (sbp_should_apply_dpi_rect(g_preview.suppress_dpi_suggested, r != NULL)) {
                 SetWindowPos(hwnd, NULL, r->left, r->top, r->right - r->left, r->bottom - r->top,
                              SWP_NOZORDER | SWP_NOACTIVATE);
             }
@@ -1276,8 +1277,14 @@ static bool preview_place_window(void) {
     if (!g_preview.hwnd) return false;
     PreviewBounds b;
     if (!preview_bounds_for_panel(&b)) return false;
-    return SetWindowPos(g_preview.hwnd, HWND_TOPMOST, b.x, b.y, b.w, b.h,
-                        SWP_NOACTIVATE | SWP_SHOWWINDOW) != 0;
+    // Bounds are already scaled for the panel's target DPI; suppress WM_DPICHANGED's suggested
+    // rect during this move so a cross-DPI transition cannot double-scale the window.
+    bool prev_suppress = g_preview.suppress_dpi_suggested;
+    g_preview.suppress_dpi_suggested = true;
+    BOOL ok = SetWindowPos(g_preview.hwnd, HWND_TOPMOST, b.x, b.y, b.w, b.h,
+                           SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    g_preview.suppress_dpi_suggested = prev_suppress;
+    return ok != 0;
 }
 
 static bool preview_window_create(void) {
@@ -1323,7 +1330,7 @@ static void preview_close_internal(bool destroy) {
 }
 
 static bool preview_load_into(Preview *p, const wchar_t *path) {
-    int dpi = preview_window_dpi(p->hwnd ? p->hwnd : p->panel);
+    int dpi = preview_window_dpi(p->panel ? p->panel : p->hwnd);
     uint32_t max_w = (uint32_t)MulDiv(SBP_WINDOW_W_DIP, dpi, 96);
     uint32_t max_h = (uint32_t)MulDiv(SBP_WINDOW_H_DIP, dpi, 96);
     bool light = preview_is_light_theme();
