@@ -177,7 +177,6 @@ priv fn summon_hotkey_raw_label(hk: SummonHotkey) -> str {
     if hk is SummonHotkey.Copilot { return "Copilot" }
     if hk is SummonHotkey.DoubleTap { mods } { return summon_double_tap_raw_label(mods) }
     let (kc, mods) = summon_hotkey_chord(hk)
-    if hk == double_shift_hotkey() { return DOUBLE_SHIFT_LABEL }
     if hotkey_special_by_mac(kc) is .Some(sp) {
         return format_hotkey_key_label(mods, sp.label)
     }
@@ -291,7 +290,6 @@ priv fn summon_hotkey_boot_label(platform: Platform, hk: SummonHotkey) -> str {
 priv fn summon_keycode_slug(mac_keycode: u32) -> Option<str> {
     if mac_keycode == KEYCODE_SPACE.to_u32() { return .Some("space") }
     if mac_keycode == 76 { return .None }
-    if mac_keycode == KEYCODE_SHIFT.to_u32() { return .Some("shift") }
     match mac_keycode {
         123 => return .Some("left")
         124 => return .Some("right")
@@ -546,7 +544,6 @@ priv fn app_apply_summon_hotkey(mut st: LauncherState, host: HostHandle, next: S
     let sp_active = if st.platform.is_macos() { host_spotlight_cmd_space_active() } else { false }
     if st.platform.is_macos() { st.panel.spotlight_owns_cmd_space = sp_active }
     let target = summon_resolve_target(st.platform, next, sp_active)
-    if double_shift_blocked(st, target) { return .Err("Allow Accessibility to use $DOUBLE_SHIFT_LABEL") }
     let (next_kc, next_mods) = summon_hotkey_chord(target)
     let prev = st.panel.active_summon_hotkey
     let prev_reg = st.panel.active_hotkey_registered

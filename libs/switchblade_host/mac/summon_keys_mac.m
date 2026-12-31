@@ -337,7 +337,6 @@ static CGEventRef sk_tap_cb(CGEventTapProxy proxy, CGEventType type, CGEventRef 
     });
     if (fx & SK_FX_PUMP) sk_request_pump();
     if (quick != SK_QUICK_NONE) sk_request_quick(quick);
-    if (!recorder && (fx & SK_FX_DOUBLE_SHIFT)) sk_post_summon();
     return v == SK_SWALLOW ? NULL : event;
 }
 
@@ -349,10 +348,9 @@ static bool sk_needed(void) {
 
 static CGEventMask sk_event_mask(bool hyper) {
     CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp);
-    // Only the switcher, Hyperkey and double Shift need modifier edges. Summon observes clicks passively.
-    bool dshift = atomic_load(&g_sk_hot_key) == SK_KEY_SHIFT;
-    if (hyper || dshift || atomic_load(&g_sk_cmd_tab_on)) mask |= CGEventMaskBit(kCGEventFlagsChanged);
-    if (hyper || dshift) mask |= CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventRightMouseDown) |
+    // Only the switcher and Hyperkey need modifier edges. Summon observes clicks passively.
+    if (hyper || atomic_load(&g_sk_cmd_tab_on)) mask |= CGEventMaskBit(kCGEventFlagsChanged);
+    if (hyper) mask |= CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventRightMouseDown) |
                        CGEventMaskBit(kCGEventOtherMouseDown);
     return mask;
 }
