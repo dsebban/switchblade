@@ -183,6 +183,10 @@ priv fn app_refresh_widget_data(mut st: LauncherState, host: HostHandle, now_s: 
         st.live.media_attempt_s = now_s
         media_request_refresh(host, st.home, st.run_mode())
     }
+    if st.live.widgets_cfg.is_enabled(WidgetKind.Rpce) && rpce_widget_refresh(mut st, now_s, summon) {
+        app_sync_live_widgets(mut st, now_s)
+        st.dirty = true
+    }
     if st.visible && !focused_compact(st) {
         app_plugin_refresh_widgets(mut st, host, now_s, std.sys.Clock.now())
     }

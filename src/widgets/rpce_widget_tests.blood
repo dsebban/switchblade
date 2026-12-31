@@ -36,3 +36,16 @@ test "build_active_root_widgets puts Clipboard first even when configured last" 
     assert out.len() == 3 && out[0].kind is WidgetKind.Clipboard
     assert out[1].kind is WidgetKind.Rpce && out[2].kind is WidgetKind.System
 }
+
+test "recent rpce-blood activity replaces the stored workspace and stale activity does not" {
+    let sample = "{\"version\":1,\"root\":\"/Users/demo/dev/rpce-blood\",\"tool\":\"read_file\",\"updated_at_s\":1000}\n"
+    let fresh = rpce_demo_state()
+    assert rpce_apply_activity(mut fresh, sample, 1125)
+    let aw = rpce_widget(fresh)
+    assert aw.title == "rpce-blood" && aw.detail == "read_file · 2m ago"
+    let stale = rpce_demo_state()
+    assert rpce_apply_activity(mut stale, sample, 1000 + RPCE_ACTIVITY_FRESH_S)
+    assert stale.workspace_name == "switchblade" && stale.activity_tool == ""
+    assert !rpce_apply_activity(mut stale, "{not json", 1125)
+    assert stale.workspace_name == "switchblade"
+}
